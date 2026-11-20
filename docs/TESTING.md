@@ -110,7 +110,9 @@ The subagent starts without cache and loads its own instructions and tools. That
 
 81% to 93% of the input came from the cache. The only large output was in planning: the strong model read about 11k tokens of files, which stayed in the history for the next 40 calls. The experiment below tests delegating that reading to a subagent.
 
-**Manual check (to do):** in a new conversation, ask `use a subagent to run node -e "setTimeout(()=>console.log('ok'),20000)" and tell me the output`. Expected: "subagent working (gpt-6-luna)" appears, the panel stays busy until the final answer, the usage line ends with "· subagents: N calls, X tokens", and the SmartShift output log shows `subagents: gpt-6-luna (low)`. Also check:
+**Manual check (✅ 2026-11-20, package 1.1.0):** the request stayed at the simple tier (`gpt-6-luna`). The panel showed `gpt-6-luna · 6 model calls · 100.4k tokens · 94% of input from cache · subagents: 3 calls, 51.6k tokens`, and the session log confirmed the subagent on `gpt-6-luna`/`low`. On the **same model** as the conversation, the subagent reused the cache (97% of its input). In the earlier test, with different models (`gpt-6.1-sol` → `gpt-6-luna`), it was 46%.
+
+Steps: in a new conversation, ask `use a subagent to run node -e "setTimeout(()=>console.log('ok'),20000)" and tell me the output`. Expected: "subagent working (gpt-6-luna)" appears, the panel stays busy until the final answer, the usage line ends with "· subagents: N calls, X tokens", and the SmartShift output log shows `subagents: gpt-6-luna (low)`. Also check:
 
 - **New conversation while the subagent works:** the old request stops, and the first request in the new conversation doesn't show "· subagents" from the old one.
 - **Your own `[agents]` settings:** with an `[agents]` section in `~/.codex/config.toml` (for example `max_threads = 2`), check whether it still applies in SmartShift conversations.
