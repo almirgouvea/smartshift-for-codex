@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dictionary, MessageKey, setLocale, t } from "../i18n";
-import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
+import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, recordSubagentUsage, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
 
 const config: RouterConfig = {
   tiers: {
@@ -301,7 +301,9 @@ test("eventos de outra conversa durante o pedido são do subagente", () => {
   assert.equal(subagentEvent("thread/status/changed", "child", "main", true, "idle"), "ignore");
   assert.equal(subagentEvent("turn/completed", "child", "main", true), "ignore");
   assert.equal(subagentEvent("item/completed", "child", "main", true), "ignore");
-  assert.equal(subagentEvent("thread/tokenUsage/updated", "child", "main", false), "ignore");
+  // Fora de um pedido, o uso ainda atualiza a base do subagente (ver recordSubagentUsage); a atividade não aparece.
+  assert.equal(subagentEvent("thread/tokenUsage/updated", "child", "main", false), "usage");
+  assert.equal(subagentEvent("thread/status/changed", "child", "main", false, "active"), "ignore");
   assert.equal(subagentEvent("turn/completed", "main", "main", true), "main");
   assert.equal(subagentEvent("error", undefined, "main", true), "main");
   assert.equal(subagentEvent("item/completed", "x", undefined, false), "main");
@@ -315,4 +317,32 @@ test("planejamento com explorador pede um subagente", () => {
   setLocale("en");
   assert.match(planInstructions(true), /subagent/);
   setLocale("pt");
+});
+
+test("conversa abandonada (nova conversa durante um pedido) não conta como subagente", () => {
+  const retired = new Set(["old", "old-child"]);
+  assert.equal(subagentEvent("thread/tokenUsage/updated", "old", "new", true, undefined, retired), "ignore");
+  assert.equal(subagentEvent("thread/status/changed", "old-child", "new", true, "active", retired), "ignore");
+  assert.equal(subagentEvent("thread/tokenUsage/updated", "child", "new", true, undefined, retired), "usage");
+  // Entre "nova conversa" e o próximo pedido ainda não há conversa atual: o fim da antiga não pode passar como principal.
+  assert.equal(subagentEvent("turn/completed", "old", undefined, false, undefined, retired), "ignore");
+});
+
+test("uso de subagente entre pedidos só atualiza a base, sem ir para o pedido seguinte", () => {
+  const children = new Map<string, { inputTokens: number; cachedInputTokens: number; totalTokens: number }>();
+  const t1 = { inputTokens: 100, cachedInputTokens: 0, totalTokens: 110 };
+  const late = { inputTokens: 300, cachedInputTokens: 100, totalTokens: 320 };
+  const t3 = { inputTokens: 500, cachedInputTokens: 300, totalTokens: 530 };
+  // Pedido 1: o subagente aparece e gasta.
+  const turn1 = { childStart: new Map(), childCalls: new Map<string, number>() };
+  recordSubagentUsage(children, turn1, "c", t1);
+  assert.equal(turn1.childStart.get("c"), undefined);
+  assert.equal(turn1.childCalls.get("c"), 1);
+  // Entre pedidos: uso atrasado só move a base.
+  recordSubagentUsage(children, undefined, "c", late);
+  assert.deepEqual(children.get("c"), late);
+  // Pedido 2: começa da base atualizada e conta só o que gastou nele.
+  const turn2 = { childStart: new Map(children), childCalls: new Map<string, number>() };
+  recordSubagentUsage(children, turn2, "c", t3);
+  assert.deepEqual(usageDelta(turn2.childStart.get("c"), children.get("c"), turn2.childCalls.get("c") ?? 0), { total: 210, input: 200, cached: 200, calls: 1 });
 });

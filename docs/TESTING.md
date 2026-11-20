@@ -20,7 +20,7 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 42 tests:
+`npm test` runs 44 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
@@ -110,7 +110,11 @@ The subagent starts without cache and loads its own instructions and tools. That
 
 81% to 93% of the input came from the cache. The only large output was in planning: the strong model read about 11k tokens of files, which stayed in the history for the next 40 calls. The experiment below tests delegating that reading to a subagent.
 
-**Manual check (to do):** in a new conversation, ask `use a subagent to run node -e "setTimeout(()=>console.log('ok'),20000)" and tell me the output`. Expected: "subagent working (gpt-6-luna)" appears, the panel stays busy until the final answer, the usage line ends with "· subagents: N calls, X tokens", and the SmartShift output log shows `subagents: gpt-6-luna (low)`.
+**Manual check (to do):** in a new conversation, ask `use a subagent to run node -e "setTimeout(()=>console.log('ok'),20000)" and tell me the output`. Expected: "subagent working (gpt-6-luna)" appears, the panel stays busy until the final answer, the usage line ends with "· subagents: N calls, X tokens", and the SmartShift output log shows `subagents: gpt-6-luna (low)`. Also check:
+
+- **New conversation while the subagent works:** the old request stops, and the first request in the new conversation doesn't show "· subagents" from the old one.
+- **Your own `[agents]` settings:** with an `[agents]` section in `~/.codex/config.toml` (for example `max_threads = 2`), check whether it still applies in SmartShift conversations.
+- **Explorer in planning:** the subagent respects read-only mode (it doesn't change files).
 
 **Explorer experiment (to do):** the same complex request on the same project, with `planExecute.explorer` off and on, comparing calls, tokens, cache and the result. Results go here.
 

@@ -20,7 +20,7 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 42 testes:
+`npm test` roda 44 testes:
 
 - **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
@@ -110,7 +110,11 @@ O subagente começa sem cache e carrega as próprias instruções e ferramentas.
 
 De 81% a 93% da entrada veio do cache. A única saída grande foi no planejamento: o modelo forte leu cerca de 11 mil tokens de arquivos, que ficaram no histórico nas 40 chamadas seguintes. O experimento abaixo testa delegar essa leitura a um subagente.
 
-**Teste manual (a fazer):** numa conversa nova, pedir `use um subagente para rodar node -e "setTimeout(()=>console.log('ok'),20000)" e me diga a saída`. Esperado: aparece "subagente trabalhando (gpt-6-luna)", o painel fica ocupado até a resposta final, a linha de uso termina com "· subagentes: N chamadas, X tokens", e o log do SmartShift mostra `subagents: gpt-6-luna (low)`.
+**Teste manual (a fazer):** numa conversa nova, pedir `use um subagente para rodar node -e "setTimeout(()=>console.log('ok'),20000)" e me diga a saída`. Esperado: aparece "subagente trabalhando (gpt-6-luna)", o painel fica ocupado até a resposta final, a linha de uso termina com "· subagentes: N chamadas, X tokens", e o log do SmartShift mostra `subagents: gpt-6-luna (low)`. Conferir também:
+
+- **Nova conversa enquanto o subagente trabalha:** o pedido antigo para, e o primeiro pedido da conversa nova não mostra "· subagentes" da antiga.
+- **Suas configurações em `[agents]`:** com uma seção `[agents]` em `~/.codex/config.toml` (por exemplo `max_threads = 2`), ver se ela continua valendo nas conversas do SmartShift.
+- **Explorador no planejamento:** o subagente respeita o modo só leitura (não altera arquivos).
 
 **Experimento do explorador (a fazer):** o mesmo pedido complexo no mesmo projeto, com `planExecute.explorer` desligado e ligado, comparando chamadas, tokens, cache e resultado. Os resultados entram aqui.
 

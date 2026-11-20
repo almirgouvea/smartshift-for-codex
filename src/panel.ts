@@ -9,6 +9,7 @@ import {
   defaultWindowsInstructions,
   trackCommand,
   escalationSignals,
+  recordSubagentUsage,
   signalsForTurn,
   subagentEvent,
   subagentSetup,
@@ -114,6 +115,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private pendingPlan?: PendingPlan;
   private lastPrompt?: { text: string; tier: TierName };
   private lastStatus?: Json;
+  /** Conversas abandonadas por "nova conversa" e os subagentes delas: os eventos delas são ignorados. */
+  private readonly retired = new Set<string>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -592,6 +595,16 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   newThread(): void {
+    const old = this.thread;
+    if (old) {
+      // A conversa antiga (e os subagentes dela) não pode contar como subagente da nova.
+      this.retired.add(old.id);
+      for (const id of old.children.keys()) this.retired.add(id);
+      // Um pedido em andamento seria abandonado gastando tokens: interrompe.
+      if (this.client && this.turn?.id) {
+        void this.client.request("turn/interrupt", { threadId: old.id, turnId: this.turn.id }).catch((e) => this.log.appendLine(`interrupt: ${(e as Error).message}`));
+      }
+    }
     this.thread = undefined;
     this.turn = undefined;
     this.pendingPlan = undefined;
@@ -618,7 +631,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   // ---------- Eventos do Codex ----------
 
   private onNotification(method: string, p: Json): void {
-    const ev = subagentEvent(method, p?.threadId, this.thread?.id, !!this.turn, p?.status?.type);
+    const ev = subagentEvent(method, p?.threadId, this.thread?.id, !!this.turn, p?.status?.type, this.retired);
     if (ev !== "main") {
       if (ev === "usage") this.onSubagentUsage(p.threadId, p.tokenUsage?.total);
       if (ev === "active") this.post({ type: "activity", text: t("activity.subagent", { model: this.thread?.subagentModel ?? this.turn?.model ?? "" }) });
@@ -668,12 +681,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   private onSubagentUsage(id: string, total: TokenTotals | undefined): void {
-    const turn = this.turn;
-    const thread = this.thread;
-    if (!turn || !thread || !total) return;
-    if (!turn.childStart.has(id)) turn.childStart.set(id, undefined);
-    thread.children.set(id, total);
-    turn.childCalls.set(id, (turn.childCalls.get(id) ?? 0) + 1);
+    if (!this.thread || !total) return;
+    recordSubagentUsage(this.thread.children, this.turn, id, total);
   }
 
   private onTurnCompleted(turnInfo: Json): void {

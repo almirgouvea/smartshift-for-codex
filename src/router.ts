@@ -377,8 +377,10 @@ export function combineUsage(main: UsageDelta, subs: UsageDelta[]): TurnUsage {
 export type SubagentEvent = "main" | "usage" | "active" | "ignore";
 
 /**
- * O SmartShift é o único cliente do app-server que ele abre: outra conversa durante um pedido
- * só pode ser um subagente dele. Do subagente interessam só o uso de tokens e quando ele começa a trabalhar.
+ * O SmartShift é o único cliente do app-server que ele abre: outra conversa só pode ser um subagente
+ * da conversa atual ou uma conversa abandonada (`retired`: as anteriores e os subagentes delas).
+ * Do subagente interessam só o uso de tokens e quando ele começa a trabalhar.
+ * O uso vale mesmo fora de um pedido, para manter a base do subagente em dia (ver recordSubagentUsage).
  */
 export function subagentEvent(
   method: string,
@@ -386,10 +388,34 @@ export function subagentEvent(
   mainThreadId: string | undefined,
   turnActive: boolean,
   statusType?: string,
+  retired?: ReadonlySet<string>,
 ): SubagentEvent {
+  if (threadId && retired?.has(threadId)) return "ignore";
   if (!threadId || !mainThreadId || threadId === mainThreadId) return "main";
-  if (!turnActive) return "ignore";
   if (method === "thread/tokenUsage/updated") return "usage";
-  if (method === "thread/status/changed" && statusType === "active") return "active";
+  if (turnActive && method === "thread/status/changed" && statusType === "active") return "active";
   return "ignore";
+}
+
+export interface SubagentTurnUsage {
+  /** Total de cada subagente no início do pedido (undefined = surgiu neste pedido). */
+  childStart: Map<string, TokenTotals | undefined>;
+  childCalls: Map<string, number>;
+}
+
+/**
+ * Guarda o último total do subagente. Dentro de um pedido, também conta a chamada.
+ * Fora de um pedido só a base muda, então um uso atrasado não vai para o pedido seguinte.
+ */
+export function recordSubagentUsage(
+  children: Map<string, TokenTotals>,
+  turn: SubagentTurnUsage | undefined,
+  id: string,
+  total: TokenTotals,
+): void {
+  if (turn) {
+    if (!turn.childStart.has(id)) turn.childStart.set(id, children.get(id));
+    turn.childCalls.set(id, (turn.childCalls.get(id) ?? 0) + 1);
+  }
+  children.set(id, total);
 }
