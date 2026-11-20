@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Codex subagents run on the model of a tier you choose (`smartShift.subagentTier`, default `simple`) instead of the conversation's model. Codex creates subagents when you ask for them, for example "use a subagent to run the tests".
+- The panel counts subagent tokens and calls in the request's usage, with their share shown separately, and shows when a subagent is working.
+- Experimental `smartShift.planExecute.explorer`: the planner delegates reading the project files to one subagent and plans from its summary. Off by default until measured.
+- Open VSX badge and install instructions.
+
 ## 1.0.0
 
 First public release.

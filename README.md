@@ -64,6 +64,7 @@ Every decision is local: rules on the request text and on events Codex already s
    - failed to apply changes;
    - changed 8 or more files. When executing a plan this doesn't count, because the size was already planned.
 5. **Your account's models.** The configured model is checked against the models on your account. If it doesn't exist, SmartShift uses the Codex default and shows a warning in the preview. If the effort isn't supported, it uses the model's default effort.
+6. **Subagents.** When you ask Codex to use a subagent ("use a subagent to run the tests"), it runs on the model of the `smartShift.subagentTier` tier (default: *simple*), and its tokens count in the request's usage. Subagents start without cache, so Codex doesn't create them on its own: in a measured test, delegating one command cost 110k tokens against 32k without a subagent. They pay off when a task produces a lot of output that the main conversation doesn't need to keep.
 
 In the panel:
 
@@ -104,7 +105,8 @@ In the panel:
 |---|---|
 | `smartShift.language` | Panel language: `auto` (same as VS Code), `en` or `pt-BR` |
 | `smartShift.tiers` | Model and effort for each tier |
-| `smartShift.planExecute` | `when`: `complex` or `never`. `planner`: who plans. `executor`: tier that executes. `autoExecute`: execute without asking |
+| `smartShift.planExecute` | `when`: `complex` or `never`. `planner`: who plans. `executor`: tier that executes. `autoExecute`: execute without asking. `explorer` (experimental): the planner delegates reading the files to a subagent |
+| `smartShift.subagentTier` | Tier whose model subagents use: `simple` (default), `medium`, `complex` or `inherit` (same model as the conversation) |
 | `smartShift.signals` | Limits that raise the conversation tier (`0` disables) |
 | `smartShift.developerInstructions` | Extra instructions for Codex in every new conversation. Default on Windows: wait longer for commands instead of polling every second (each poll resends the history). `""` disables |
 | `smartShift.thresholds` | Minimum score for each tier (`{ "medium": 2, "complex": 5 }`) |

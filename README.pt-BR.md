@@ -62,6 +62,7 @@ Toda a decisão é local: regras sobre o texto do pedido e eventos que o Codex j
    - falhar ao aplicar alterações;
    - mexer em 8 ou mais arquivos. Ao executar um plano, isso não conta, porque o tamanho já estava previsto.
 5. **Modelos da sua conta.** O modelo configurado é conferido contra os modelos da sua conta. Se não existir, o SmartShift usa o padrão do Codex e avisa na prévia. Se o esforço não for suportado, usa o esforço padrão do modelo.
+6. **Subagentes.** Quando você pede ao Codex para usar um subagente ("use um subagente para rodar os testes"), ele roda no modelo do nível de `smartShift.subagentTier` (padrão: *simples*), e os tokens dele entram no uso do pedido. Subagentes começam sem cache, por isso o Codex não os cria sozinho: num teste medido, delegar um comando custou 110 mil tokens, contra 32 mil sem subagente. Eles compensam quando a tarefa gera muita saída que a conversa principal não precisa guardar.
 
 No painel:
 
@@ -104,7 +105,8 @@ Nas configurações, os níveis usam as chaves em inglês. Os nomes antigos (`si
 |---|---|
 | `smartShift.language` | Idioma do painel: `auto` (igual ao VS Code), `en` ou `pt-BR` |
 | `smartShift.tiers` | Modelo e esforço de cada nível |
-| `smartShift.planExecute` | `when`: `complex` ou `never`. `planner`: quem planeja. `executor`: nível que executa. `autoExecute`: executar sem confirmar |
+| `smartShift.planExecute` | `when`: `complex` ou `never`. `planner`: quem planeja. `executor`: nível que executa. `autoExecute`: executar sem confirmar. `explorer` (experimental): o planejador delega a leitura dos arquivos a um subagente |
+| `smartShift.subagentTier` | Nível cujo modelo os subagentes usam: `simple` (padrão), `medium`, `complex` ou `inherit` (o mesmo modelo da conversa) |
 | `smartShift.signals` | Limites que sobem o nível da conversa (`0` desliga) |
 | `smartShift.developerInstructions` | Instruções extras para o Codex em cada conversa nova. Padrão no Windows: esperar mais pelos comandos em vez de consultar a cada segundo (cada consulta reenvia o histórico). `""` desliga |
 | `smartShift.thresholds` | Pontos mínimos de cada nível (`{ "medium": 2, "complex": 5 }`) |

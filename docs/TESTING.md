@@ -20,9 +20,9 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 34 tests:
+`npm test` runs 42 tests:
 
-- **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names.
+- **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
 - **Codex discovery** (`src/test/codexLocator.test.ts`): configured path, PATH, official extension in portable VS Code, Codex missing.
 
@@ -80,6 +80,39 @@ The first command in the Windows sandbox took 25.8 s. In v0.2.2, Codex polled th
 | No folder open | ✅ asks to open the project folder |
 | First sign-in | ✅ "Sign in with ChatGPT" opens the browser |
 | English extension page and icon | ✅ checked in English VS Code with the 1.0.0 package |
+
+### 6. Subagents (2026-11-20, codex-cli 0.169)
+
+**Can SmartShift choose the subagent's model?** Yes, through `thread/start` → `config: { agents: { default_subagent_model, default_subagent_reasoning_effort } }`. In a test request, the main model was `gpt-6.1-sol` and the subagent ran on `gpt-6-luna` with `low` effort, according to the session log. The `spawn_agent` tool only takes a task name and a message, so asking for a model in the prompt doesn't work. In an ephemeral thread (`ephemeral: true`), creating the subagent failed.
+
+**What does delegating cost?** One 27-second command:
+
+| | Calls | Tokens |
+|---|---|---|
+| Main model (`gpt-6.1-sol`) | 3 (spawn, wait, answer) | 48k |
+| Subagent (`gpt-6-luna`) | 3 | 62k |
+| **Total** | 6 | **110k** |
+| Same request without a subagent | 2 | 32k |
+
+The subagent starts without cache and loads its own instructions and tools. That is why SmartShift doesn't make Codex delegate on its own.
+
+**Where do the tokens go?** Three real sessions from 2026-11-16 (103 calls, 3.7 million input tokens):
+
+| Part of the cost | Share |
+|---|---|
+| Fixed base (instructions and tools, about 16k tokens re-sent on every call) | 38% |
+| Instructions added during the conversation | 17% |
+| Output of file searches and reads | 13% |
+| Reasoning (estimate) | 13% |
+| Code written in edits | 10% |
+| "Is it done yet?" polls (before the fix) | 5% |
+| Test, build and install output | ~2% |
+
+81% to 93% of the input came from the cache. The only large output was in planning: the strong model read about 11k tokens of files, which stayed in the history for the next 40 calls. The experiment below tests delegating that reading to a subagent.
+
+**Manual check (to do):** in a new conversation, ask `use a subagent to run node -e "setTimeout(()=>console.log('ok'),20000)" and tell me the output`. Expected: "subagent working (gpt-6-luna)" appears, the panel stays busy until the final answer, the usage line ends with "· subagents: N calls, X tokens", and the SmartShift output log shows `subagents: gpt-6-luna (low)`.
+
+**Explorer experiment (to do):** the same complex request on the same project, with `planExecute.explorer` off and on, comparing calls, tokens, cache and the result. Results go here.
 
 ## Problems found and fixed
 
