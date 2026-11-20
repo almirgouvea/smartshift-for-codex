@@ -246,7 +246,7 @@ export function escalationSignals(stats: TurnStats, cfg: SignalConfig): string[]
   return reasons;
 }
 
-export const planInstructions = (): string => t("prompt.plan");
+export const planInstructions = (explorer = false): string => t("prompt.plan") + (explorer ? t("prompt.planExplorer") : "");
 
 /** Atualiza a contagem de erros seguidos depois de cada comando. */
 export function trackCommand(stats: TurnStats, failed: boolean): void {

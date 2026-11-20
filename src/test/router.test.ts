@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dictionary, MessageKey, setLocale, t } from "../i18n";
-import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, signalsForTurn, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
+import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
 
 const config: RouterConfig = {
   tiers: {
@@ -305,4 +305,14 @@ test("eventos de outra conversa durante o pedido são do subagente", () => {
   assert.equal(subagentEvent("turn/completed", "main", "main", true), "main");
   assert.equal(subagentEvent("error", undefined, "main", true), "main");
   assert.equal(subagentEvent("item/completed", "x", undefined, false), "main");
+});
+
+test("planejamento com explorador pede um subagente", () => {
+  setLocale("pt");
+  assert.equal(planInstructions(), t("prompt.plan"));
+  assert.ok(planInstructions(true).startsWith(t("prompt.plan")));
+  assert.match(planInstructions(true), /subagente/);
+  setLocale("en");
+  assert.match(planInstructions(true), /subagent/);
+  setLocale("pt");
 });

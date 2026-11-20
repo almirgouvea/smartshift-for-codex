@@ -64,6 +64,10 @@ const en = {
     "Read what you need and reply with a short, concrete numbered plan: files to change, steps and how to verify. " +
     "Another model will execute the plan next, so be specific.",
   "prompt.execute": "Execute the plan above. Follow the steps in order and verify the result at the end.",
+  "prompt.planExplorer":
+    "\nBefore planning, spawn exactly one subagent to read the files relevant to this request and return a concise summary: " +
+    "file paths, main functions and classes, dependencies and anything that constrains the change. " +
+    "Do not read files yourself, except to confirm one specific detail. Wait for the subagent, then write the plan from its summary.",
   "prompt.windows":
     "In this environment (Windows with sandbox), terminal commands take 5 to 30 seconds to finish. " +
     "When running commands, use a long wait time (yield_time_ms of 15000 or more in exec_command and wait) " +
@@ -124,6 +128,7 @@ const en = {
   "activity.mcpToolCall": "using a tool",
   "activity.webSearch": "searching the web",
   "activity.contextCompaction": "summarizing the history",
+  "activity.subagent": "subagent working ({model})",
   "activity.starting": "starting",
   "tool.exitCode": "exit code {code}",
   "tool.running": "running...",
@@ -162,6 +167,7 @@ const en = {
   "ui.floor": "Conversation tier: {tier}",
   "ui.floorTip": "Goes up during the conversation; back to simple in a new conversation.",
   "ui.usage": "{model} · {calls} model calls · {tokens} tokens · {pct}% of input from cache",
+  "ui.usageSubagents": " · subagents: {calls} calls, {tokens} tokens",
   "ui.runPlan": "Execute plan with {model} ({effort})",
   "ui.discard": "Discard",
   "ui.interrupted": "Request interrupted.",
@@ -229,6 +235,10 @@ const pt: Record<MessageKey, string> = {
     "Leia o que precisar e responda com um plano numerado, curto e concreto: arquivos a alterar, passos e como verificar. " +
     "O plano será executado em seguida por outro modelo, então seja específico.",
   "prompt.execute": "Execute o plano acima. Siga os passos na ordem e verifique o resultado no final.",
+  "prompt.planExplorer":
+    "\nAntes de planejar, crie exatamente um subagente para ler os arquivos relevantes para este pedido e devolver um resumo curto: " +
+    "caminhos dos arquivos, funções e classes principais, dependências e o que restringe a mudança. " +
+    "Não leia arquivos você mesmo, exceto para confirmar um detalhe pontual. Espere o subagente e escreva o plano a partir do resumo.",
   "prompt.windows":
     "Neste ambiente (Windows com sandbox), os comandos de terminal levam de 5 a 30 segundos para terminar. " +
     "Ao executar comandos, use um tempo de espera longo (yield_time_ms de 15000 ou mais em exec_command e em wait) " +
@@ -285,6 +295,7 @@ const pt: Record<MessageKey, string> = {
   "activity.mcpToolCall": "usando ferramenta",
   "activity.webSearch": "pesquisando na web",
   "activity.contextCompaction": "resumindo o histórico",
+  "activity.subagent": "subagente trabalhando ({model})",
   "activity.starting": "começando",
   "tool.exitCode": "código {code}",
   "tool.running": "executando...",
@@ -321,6 +332,7 @@ const pt: Record<MessageKey, string> = {
   "ui.floor": "Nível da conversa: {tier}",
   "ui.floorTip": "Sobe conforme a conversa; volta a simples numa conversa nova.",
   "ui.usage": "{model} · {calls} chamadas ao modelo · {tokens} tokens · {pct}% da entrada veio do cache",
+  "ui.usageSubagents": " · subagentes: {calls} chamadas, {tokens} tokens",
   "ui.runPlan": "Executar plano com {model} ({effort})",
   "ui.discard": "Descartar",
   "ui.interrupted": "Pedido interrompido.",
