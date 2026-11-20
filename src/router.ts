@@ -319,3 +319,77 @@ export function subagentSetup(choice: SubagentChoice, tiers: Record<TierName, Ti
     notes: r.notes,
   };
 }
+
+// ---------- Uso de tokens de um pedido ----------
+
+export interface TokenTotals {
+  inputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
+}
+
+export interface UsageDelta {
+  total: number;
+  input: number;
+  cached: number;
+  calls: number;
+}
+
+/** Gasto entre dois totais acumulados de uma conversa. Sem início, conta desde zero. */
+export function usageDelta(start: TokenTotals | undefined, end: TokenTotals | undefined, calls: number): UsageDelta {
+  if (!end) return { total: 0, input: 0, cached: 0, calls: 0 };
+  const s = start ?? { inputTokens: 0, cachedInputTokens: 0, totalTokens: 0 };
+  return {
+    total: end.totalTokens - s.totalTokens,
+    input: end.inputTokens - s.inputTokens,
+    cached: end.cachedInputTokens - s.cachedInputTokens,
+    calls,
+  };
+}
+
+export interface TurnUsage {
+  total: number;
+  calls: number;
+  cachedPct: number;
+  /** Parte dos subagentes, quando houve. */
+  sub?: { total: number; calls: number };
+}
+
+export function combineUsage(main: UsageDelta, subs: UsageDelta[]): TurnUsage {
+  const sum = (list: UsageDelta[]) =>
+    list.reduce((a, d) => ({ total: a.total + d.total, input: a.input + d.input, cached: a.cached + d.cached, calls: a.calls + d.calls }), {
+      total: 0,
+      input: 0,
+      cached: 0,
+      calls: 0,
+    });
+  const sub = sum(subs);
+  const all = sum([main, sub]);
+  const usage: TurnUsage = {
+    total: all.total,
+    calls: all.calls,
+    cachedPct: all.input > 0 ? Math.round((all.cached / all.input) * 100) : 0,
+  };
+  if (sub.total > 0) usage.sub = { total: sub.total, calls: sub.calls };
+  return usage;
+}
+
+export type SubagentEvent = "main" | "usage" | "active" | "ignore";
+
+/**
+ * O SmartShift é o único cliente do app-server que ele abre: outra conversa durante um pedido
+ * só pode ser um subagente dele. Do subagente interessam só o uso de tokens e quando ele começa a trabalhar.
+ */
+export function subagentEvent(
+  method: string,
+  threadId: string | undefined,
+  mainThreadId: string | undefined,
+  turnActive: boolean,
+  statusType?: string,
+): SubagentEvent {
+  if (!threadId || !mainThreadId || threadId === mainThreadId) return "main";
+  if (!turnActive) return "ignore";
+  if (method === "thread/tokenUsage/updated") return "usage";
+  if (method === "thread/status/changed" && statusType === "active") return "active";
+  return "ignore";
+}

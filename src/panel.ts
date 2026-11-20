@@ -23,6 +23,7 @@ import {
   Tier,
   TierName,
   TIER_ORDER,
+  TokenTotals,
   toTierName,
   TurnStats,
 } from "./router";
@@ -49,12 +50,6 @@ interface Selection {
   label: string;
   block: string;
   lines: number;
-}
-
-interface TokenTotals {
-  inputTokens: number;
-  cachedInputTokens: number;
-  totalTokens: number;
 }
 
 interface ThreadState {

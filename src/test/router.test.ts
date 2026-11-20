@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dictionary, MessageKey, setLocale, t } from "../i18n";
-import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, signalsForTurn, subagentSetup, toSubagentChoice, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
+import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, signalsForTurn, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
 
 const config: RouterConfig = {
   tiers: {
@@ -277,4 +277,32 @@ test("toSubagentChoice aceita inherit, nomes antigos e cai em simple", () => {
   assert.equal(toSubagentChoice("medium"), "medium");
   assert.equal(toSubagentChoice(undefined), "simple");
   assert.equal(toSubagentChoice("xyz"), "simple");
+});
+
+test("usageDelta conta só o gasto desde o início do pedido", () => {
+  const start = { inputTokens: 100, cachedInputTokens: 50, totalTokens: 120 };
+  const end = { inputTokens: 300, cachedInputTokens: 200, totalTokens: 340 };
+  assert.deepEqual(usageDelta(start, end, 2), { total: 220, input: 200, cached: 150, calls: 2 });
+  assert.deepEqual(usageDelta(undefined, end, 1), { total: 340, input: 300, cached: 200, calls: 1 });
+  assert.deepEqual(usageDelta(start, undefined, 0), { total: 0, input: 0, cached: 0, calls: 0 });
+});
+
+test("combineUsage soma subagentes e separa a parte deles", () => {
+  const main = { total: 48000, input: 47900, cached: 44000, calls: 3 };
+  const sub = { total: 62000, input: 61800, cached: 28700, calls: 3 };
+  assert.deepEqual(combineUsage(main, [sub]), { total: 110000, calls: 6, cachedPct: 66, sub: { total: 62000, calls: 3 } });
+  assert.deepEqual(combineUsage(main, []), { total: 48000, calls: 3, cachedPct: 92 });
+  assert.equal(combineUsage({ total: 0, input: 0, cached: 0, calls: 0 }, []).cachedPct, 0);
+});
+
+test("eventos de outra conversa durante o pedido são do subagente", () => {
+  assert.equal(subagentEvent("thread/tokenUsage/updated", "child", "main", true), "usage");
+  assert.equal(subagentEvent("thread/status/changed", "child", "main", true, "active"), "active");
+  assert.equal(subagentEvent("thread/status/changed", "child", "main", true, "idle"), "ignore");
+  assert.equal(subagentEvent("turn/completed", "child", "main", true), "ignore");
+  assert.equal(subagentEvent("item/completed", "child", "main", true), "ignore");
+  assert.equal(subagentEvent("thread/tokenUsage/updated", "child", "main", false), "ignore");
+  assert.equal(subagentEvent("turn/completed", "main", "main", true), "main");
+  assert.equal(subagentEvent("error", undefined, "main", true), "main");
+  assert.equal(subagentEvent("item/completed", "x", undefined, false), "main");
 });
