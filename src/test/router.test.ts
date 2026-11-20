@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dictionary, MessageKey, setLocale, t } from "../i18n";
-import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, signalsForTurn, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
+import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, signalsForTurn, subagentSetup, toSubagentChoice, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
 
 const config: RouterConfig = {
   tiers: {
@@ -245,4 +245,36 @@ test("nomes antigos dos níveis (simples, media, complexa) continuam valendo", (
   assert.equal(toTierName("Medium"), "medium");
   assert.equal(toTierName("outro"), undefined);
   assert.deepEqual(normalizeTierKeys({ simples: 1, media: 2, complexa: 3, lixo: 4 }), { simple: 1, medium: 2, complex: 3 });
+});
+
+// ---------- Subagentes ----------
+
+const accountModels: ModelInfo[] = [
+  { id: "gpt-6.1-sol", isDefault: true, defaultReasoningEffort: "low", supportedReasoningEfforts: ["low", "medium", "high"] },
+  { id: "gpt-6-luna", isDefault: false, defaultReasoningEffort: "medium", supportedReasoningEfforts: ["low", "medium"] },
+];
+
+test("subagentes usam o modelo do nível escolhido", () => {
+  const s = subagentSetup("simple", config.tiers, accountModels);
+  assert.deepEqual(s.config, { agents: { default_subagent_model: "gpt-6-luna", default_subagent_reasoning_effort: "low" } });
+  assert.equal(s.model, "gpt-6-luna");
+  assert.equal(s.effort, "low");
+});
+
+test("inherit não envia configuração de subagentes", () => {
+  assert.deepEqual(subagentSetup("inherit", config.tiers, accountModels), { notes: [] });
+});
+
+test("modelo inexistente para subagentes cai no padrão da conta", () => {
+  const s = subagentSetup("simple", { ...config.tiers, simple: { model: "gpt-inexistente", effort: "low" } }, accountModels);
+  assert.equal(s.config?.agents.default_subagent_model, "gpt-6.1-sol");
+  assert.equal(s.notes.length, 1);
+});
+
+test("toSubagentChoice aceita inherit, nomes antigos e cai em simple", () => {
+  assert.equal(toSubagentChoice("inherit"), "inherit");
+  assert.equal(toSubagentChoice("complexa"), "complex");
+  assert.equal(toSubagentChoice("medium"), "medium");
+  assert.equal(toSubagentChoice(undefined), "simple");
+  assert.equal(toSubagentChoice("xyz"), "simple");
 });

@@ -289,3 +289,33 @@ export function resolveTier(tier: Tier, models: ModelInfo[]): ResolvedTier {
   }
   return { model: model.id, effort, notes };
 }
+
+// ---------- Subagentes ----------
+
+/** Nível cujo modelo os subagentes usam, ou "inherit" para herdar o modelo da conversa (padrão do Codex). */
+export type SubagentChoice = TierName | "inherit";
+
+export function toSubagentChoice(value: unknown): SubagentChoice {
+  if (value === "inherit") return "inherit";
+  return toTierName(value) ?? "simple";
+}
+
+export interface SubagentSetup {
+  /** Vai em `thread/start` → `config`. Ausente em "inherit". */
+  config?: { agents: { default_subagent_model: string; default_subagent_reasoning_effort: string } };
+  model?: string;
+  effort?: string;
+  notes: string[];
+}
+
+/** Modelo e esforço dos subagentes, conferidos contra os modelos da conta. */
+export function subagentSetup(choice: SubagentChoice, tiers: Record<TierName, Tier>, models: ModelInfo[]): SubagentSetup {
+  if (choice === "inherit") return { notes: [] };
+  const r = resolveTier(tiers[choice], models);
+  return {
+    config: { agents: { default_subagent_model: r.model, default_subagent_reasoning_effort: r.effort } },
+    model: r.model,
+    effort: r.effort,
+    notes: r.notes,
+  };
+}
