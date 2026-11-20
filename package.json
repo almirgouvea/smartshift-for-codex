@@ -205,7 +205,8 @@
               "effort": "high"
             },
             "executor": "medium",
-            "autoExecute": false
+            "autoExecute": false,
+            "explorer": false
           },
           "markdownDescription": "%cfg.planExecute%",
           "properties": {
@@ -245,8 +246,29 @@
             },
             "autoExecute": {
               "type": "boolean"
+            },
+            "explorer": {
+              "type": "boolean",
+              "markdownDescription": "%cfg.planExecute.explorer%"
             }
           }
+        },
+        "smartShift.subagentTier": {
+          "type": "string",
+          "enum": [
+            "simple",
+            "medium",
+            "complex",
+            "inherit"
+          ],
+          "default": "simple",
+          "enumDescriptions": [
+            "%cfg.subagentTier.simple%",
+            "%cfg.subagentTier.medium%",
+            "%cfg.subagentTier.complex%",
+            "%cfg.subagentTier.inherit%"
+          ],
+          "markdownDescription": "%cfg.subagentTier%"
         },
         "smartShift.signals": {
           "type": "object",

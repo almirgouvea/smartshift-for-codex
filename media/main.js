@@ -205,7 +205,14 @@
         break;
       }
       case "usage":
-        log.appendChild(el("div", "usage", t("ui.usage", { model: m.model, calls: m.calls, tokens: fmtTokens(m.total), pct: m.cachedPct })));
+        log.appendChild(
+          el(
+            "div",
+            "usage",
+            t("ui.usage", { model: m.model, calls: m.calls, tokens: fmtTokens(m.total), pct: m.cachedPct }) +
+              (m.sub ? t("ui.usageSubagents", { calls: m.sub.calls, tokens: fmtTokens(m.sub.total) }) : ""),
+          ),
+        );
         scroll();
         break;
       case "planReady": {

@@ -4,11 +4,16 @@ import { CodexNotFoundError, locateCodex } from "./codexLocator";
 import { dictionary, getLocale, t, tierLabel } from "./i18n";
 import {
   classify,
+  combineUsage,
   decide,
   defaultWindowsInstructions,
   trackCommand,
   escalationSignals,
   signalsForTurn,
+  subagentEvent,
+  subagentSetup,
+  toSubagentChoice,
+  usageDelta,
   executePrompt,
   maxTier,
   ModelInfo,
@@ -61,6 +66,10 @@ interface ThreadState {
   /** Política de sandbox da conversa, para restaurar depois de um turno de planejamento (só leitura). */
   sandbox: Json;
   totals?: TokenTotals;
+  /** Modelo dos subagentes desta conversa (ausente = herdam o da conversa). */
+  subagentModel?: string;
+  /** Último total acumulado de cada subagente (um subagente pode ser retomado em outro pedido). */
+  children: Map<string, TokenTotals>;
 }
 
 type TurnKind = "normal" | "plan" | "execute";
@@ -75,6 +84,9 @@ interface TurnState {
   startTotals?: TokenTotals;
   /** Chamadas ao modelo neste pedido (uma atualização de uso de tokens por chamada). */
   modelCalls: number;
+  /** Total de cada subagente no início do pedido (undefined = surgiu neste pedido). */
+  childStart: Map<string, TokenTotals | undefined>;
+  childCalls: Map<string, number>;
 }
 
 interface PendingPlan {
@@ -88,6 +100,8 @@ interface PlanExecuteConfig {
   planner: Tier;
   executor: TierName;
   autoExecute: boolean;
+  /** Experimental: o planejador delega a leitura dos arquivos a um subagente leve. */
+  explorer: boolean;
 }
 
 export class RouterPanel implements vscode.WebviewViewProvider {
@@ -387,6 +401,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       planner: raw.planner ?? { model: "gpt-6-astra", effort: "high" },
       executor: toTierName(raw.executor) ?? "medium",
       autoExecute: !!raw.autoExecute,
+      explorer: !!raw.explorer,
     };
   }
 
@@ -463,14 +478,25 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     // null = automático (instrução contra consultas de 1 s no Windows); "" desliga.
     const custom = cfg.get<string | null>("developerInstructions", null);
     const developerInstructions = custom ?? (process.platform === "win32" ? defaultWindowsInstructions() : "");
+    // Subagentes rodam no modelo de um nível (padrão: simples). Só dá para definir ao abrir a conversa.
+    const sub = subagentSetup(toSubagentChoice(cfg.get("subagentTier", "simple")), this.routerConfig().tiers, this.models);
     const res = await this.client!.request("thread/start", {
       cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null,
       sandbox: cfg.get("sandbox", "workspace-write"),
       approvalPolicy: cfg.get("approvalPolicy", "on-request"),
       developerInstructions: developerInstructions || null,
+      ...(sub.config ? { config: sub.config } : {}),
     });
-    this.thread = { id: res.thread.id as string, floor: "simple", floorReasons: [], sandbox: res.sandbox };
+    this.thread = {
+      id: res.thread.id as string,
+      floor: "simple",
+      floorReasons: [],
+      sandbox: res.sandbox,
+      subagentModel: sub.model,
+      children: new Map(),
+    };
     this.log.appendLine(`thread started: ${this.thread.id} (sandbox ${res.sandbox?.type})`);
+    this.log.appendLine(`subagents: ${sub.model ? `${sub.model} (${sub.effort})` : "inherit"}${sub.notes.length ? ` [${sub.notes.join("; ")}]` : ""}`);
     if (cfg.get("sandbox") === "workspace-write" && res.sandbox?.type === "readOnly") {
       this.post({ type: "note", kind: "info", text: t("note.readOnly") });
     }
@@ -503,7 +529,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
     if (route.plan) {
       this.pendingPlan = { tier: route.tier, model: route.model, effort: route.effort };
-      await this.startTurn("plan", route.tier, route.plan.model, route.plan.effort, input + planInstructions(), false);
+      await this.startTurn("plan", route.tier, route.plan.model, route.plan.effort, input + planInstructions(this.planConfig().explorer), false);
     } else {
       await this.startTurn("normal", route.tier, route.model, route.effort, input, !route.auto);
     }
@@ -527,6 +553,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       stats: { status: "inProgress", failedCommands: 0, failedFileChanges: 0, filesChanged: 0 },
       startTotals: thread.totals,
       modelCalls: 0,
+      childStart: new Map(thread.children),
+      childCalls: new Map(),
     };
     this.post({ type: "busy", busy: true });
     try {
@@ -590,7 +618,12 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   // ---------- Eventos do Codex ----------
 
   private onNotification(method: string, p: Json): void {
-    if (p?.threadId && this.thread && p.threadId !== this.thread.id) return;
+    const ev = subagentEvent(method, p?.threadId, this.thread?.id, !!this.turn, p?.status?.type);
+    if (ev !== "main") {
+      if (ev === "usage") this.onSubagentUsage(p.threadId, p.tokenUsage?.total);
+      if (ev === "active") this.post({ type: "activity", text: t("activity.subagent", { model: this.thread?.subagentModel ?? this.turn?.model ?? "" }) });
+      return;
+    }
     switch (method) {
       case "item/agentMessage/delta":
         this.post({ type: "agentDelta", itemId: p.itemId, delta: p.delta });
@@ -634,6 +667,15 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     }
   }
 
+  private onSubagentUsage(id: string, total: TokenTotals | undefined): void {
+    const turn = this.turn;
+    const thread = this.thread;
+    if (!turn || !thread || !total) return;
+    if (!turn.childStart.has(id)) turn.childStart.set(id, undefined);
+    thread.children.set(id, total);
+    turn.childCalls.set(id, (turn.childCalls.get(id) ?? 0) + 1);
+  }
+
   private onTurnCompleted(turnInfo: Json): void {
     const turn = this.turn;
     this.turn = undefined;
@@ -670,15 +712,12 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   private postUsage(turn: TurnState): void {
-    const end = this.thread?.totals;
-    if (!end) return;
-    const start = turn.startTotals ?? { inputTokens: 0, cachedInputTokens: 0, totalTokens: 0 };
-    const total = end.totalTokens - start.totalTokens;
-    const input = end.inputTokens - start.inputTokens;
-    const cached = end.cachedInputTokens - start.cachedInputTokens;
-    if (total <= 0) return;
-    const pct = input > 0 ? Math.round((cached / input) * 100) : 0;
-    this.post({ type: "usage", model: turn.model, total, cachedPct: pct, calls: turn.modelCalls });
+    const thread = this.thread;
+    if (!thread?.totals) return;
+    const subs = [...turn.childCalls.entries()].map(([id, calls]) => usageDelta(turn.childStart.get(id), thread.children.get(id), calls));
+    const usage = combineUsage(usageDelta(turn.startTotals, thread.totals, turn.modelCalls), subs);
+    if (usage.total <= 0) return;
+    this.post({ type: "usage", model: turn.model, ...usage });
   }
 
   private onItem(item: Json, done: boolean): void {
