@@ -1,0 +1,103 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { setLocale, t } from "../i18n";
+import {
+  BackgroundWaits,
+  composeInstructions,
+  continuationPrompt,
+  isBackgroundCandidate,
+  nextAction,
+  subagentWaitConfig,
+  toBackgroundMode,
+  WaitOrigin,
+} from "../waiting";
+
+setLocale("pt");
+
+const origin: WaitOrigin = { tier: "complex", model: "gpt-6-astra", effort: "high" };
+
+test("prazo dos subagentes em milissegundos, com máximo de pelo menos 30 min", () => {
+  assert.deepEqual(subagentWaitConfig(10), { min_wait_timeout_ms: 600000, default_wait_timeout_ms: 600000, max_wait_timeout_ms: 1800000 });
+  assert.deepEqual(subagentWaitConfig(30), { min_wait_timeout_ms: 1800000, default_wait_timeout_ms: 1800000, max_wait_timeout_ms: 1800000 });
+  assert.deepEqual(subagentWaitConfig(45), subagentWaitConfig(30));
+});
+
+test("prazo 0 ou inválido deixa o padrão do Codex", () => {
+  for (const v of [0, -1, "x", undefined, null, NaN]) assert.equal(subagentWaitConfig(v), undefined, String(v));
+});
+
+test("modo dos comandos em segundo plano", () => {
+  assert.equal(toBackgroundMode("notify"), "notify");
+  assert.equal(toBackgroundMode("off"), "off");
+  assert.equal(toBackgroundMode("continue"), "continue");
+  assert.equal(toBackgroundMode(undefined), "continue");
+  assert.equal(toBackgroundMode("x"), "continue");
+});
+
+test("instruções: Windows automático mais comandos em segundo plano", () => {
+  const s = composeInstructions(null, "win32", "continue");
+  assert.ok(s.includes(t("prompt.windows")));
+  assert.ok(s.includes(t("prompt.background")));
+  assert.equal(composeInstructions(null, "linux", "continue"), t("prompt.background"));
+  assert.equal(composeInstructions(null, "linux", "notify"), t("prompt.background"));
+});
+
+test("instrução personalizada vazia desliga a do Windows, mas não a de segundo plano", () => {
+  assert.equal(composeInstructions("", "win32", "continue"), t("prompt.background"));
+});
+
+test("modo off não soma nada à instrução personalizada", () => {
+  assert.equal(composeInstructions("minha regra", "win32", "off"), "minha regra");
+  assert.equal(composeInstructions(null, "linux", "off"), "");
+  assert.equal(composeInstructions("minha regra", "linux", "continue"), "minha regra\n\n" + t("prompt.background"));
+});
+
+test("só comandos iniciados pelo modelo podem virar espera", () => {
+  assert.equal(isBackgroundCandidate({ type: "commandExecution", source: "unifiedExecStartup" }), true);
+  assert.equal(isBackgroundCandidate({ type: "commandExecution" }), true);
+  assert.equal(isBackgroundCandidate({ type: "commandExecution", source: "userShell" }), false);
+  assert.equal(isBackgroundCandidate({ type: "fileChange" }), false);
+  assert.equal(isBackgroundCandidate(undefined), false);
+});
+
+test("texto da continuação traz comando, código de saída, duração e só o fim da saída", () => {
+  const output = "x".repeat(5000) + "FIM";
+  const s = continuationPrompt([{ command: "npm test", exitCode: 1, durationMs: 123195, output }]);
+  assert.ok(s.startsWith(t("prompt.continuation")));
+  for (const part of ["npm test", "1", "123", "FIM"]) assert.ok(s.includes(part), part);
+  assert.ok(!s.includes(output));
+  assert.ok(s.includes("x".repeat(3997) + "FIM"));
+});
+
+test("continuação com vários comandos e valores ausentes", () => {
+  const s = continuationPrompt([
+    { command: "a", exitCode: 0, durationMs: 1000, output: "ok" },
+    { command: "b", exitCode: null, durationMs: null, output: "" },
+  ]);
+  assert.ok(s.includes("a") && s.includes("b") && s.includes("?"));
+});
+
+test("esperas: cada comando termina uma vez, e só os que estavam esperando", () => {
+  const w = new BackgroundWaits();
+  w.add("a", "npm test", origin);
+  w.add("c", "pytest", origin);
+  assert.deepEqual(w.pending(), ["npm test", "pytest"]);
+  assert.deepEqual(w.finish("a", { exitCode: 0, durationMs: 5, aggregatedOutput: "ok" }), {
+    done: { command: "npm test", exitCode: 0, durationMs: 5, output: "ok" },
+    origin,
+  });
+  assert.equal(w.finish("a", { exitCode: 0 }), undefined);
+  assert.equal(w.finish("b", { exitCode: 0 }), undefined);
+  assert.deepEqual(w.pending(), ["pytest"]);
+  w.cancelAll();
+  assert.deepEqual(w.pending(), []);
+  assert.equal(w.finish("c", { exitCode: 0 }), undefined);
+});
+
+test("limite de continuações automáticas seguidas", () => {
+  assert.equal(nextAction("continue", 0), "continue");
+  assert.equal(nextAction("continue", 4), "continue");
+  assert.equal(nextAction("continue", 5), "notify");
+  assert.equal(nextAction("notify", 0), "notify");
+  assert.equal(nextAction("off", 0), "none");
+});

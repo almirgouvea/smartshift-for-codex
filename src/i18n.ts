@@ -72,6 +72,13 @@ const en = {
     "In this environment (Windows with sandbox), terminal commands take 5 to 30 seconds to finish. " +
     "When running commands, use a long wait time (yield_time_ms of 15000 or more in exec_command and wait) " +
     "instead of polling the result every second; each extra poll costs a full model call.",
+  "prompt.background":
+    "Background commands: for finite commands (builds, tests, scripts), wait for the first result as usual. " +
+    "If the command is still running after that and the rest of the task only depends on its result, do not poll it again: " +
+    "say that it is running and end your turn. SmartShift watches the command and starts a new turn with its exit code and output when it finishes. " +
+    "Do not do this for servers, file watchers or interactive commands.",
+  "prompt.continuation": "The background command(s) you started have finished. Continue the task using these results.",
+  "prompt.continuationItem": "\n\n$ {command}\nExit code: {exitCode} · Duration: {duration} s\nLast output:\n```\n{output}\n```",
   "prompt.selection": "Selected code ({label}):",
 
   // Servidor
@@ -257,6 +264,13 @@ const pt: Record<MessageKey, string> = {
     "Neste ambiente (Windows com sandbox), os comandos de terminal levam de 5 a 30 segundos para terminar. " +
     "Ao executar comandos, use um tempo de espera longo (yield_time_ms de 15000 ou mais em exec_command e em wait) " +
     "em vez de consultar o resultado a cada segundo; cada consulta extra custa uma chamada inteira ao modelo.",
+  "prompt.background":
+    "Comandos em segundo plano: para comandos finitos (builds, testes, scripts), espere o primeiro retorno normalmente. " +
+    "Se depois disso o comando ainda estiver rodando e o resto da tarefa só depender do resultado, não consulte de novo: " +
+    "diga que ele está rodando e encerre o pedido. O SmartShift acompanha o comando e abre um novo pedido com o código de saída e a saída quando ele terminar. " +
+    "Não faça isso com servidores, observadores de arquivos ou comandos interativos.",
+  "prompt.continuation": "O(s) comando(s) em segundo plano que você iniciou terminaram. Continue a tarefa usando estes resultados.",
+  "prompt.continuationItem": "\n\n$ {command}\nCódigo de saída: {exitCode} · Duração: {duration} s\nFim da saída:\n```\n{output}\n```",
   "prompt.selection": "Trecho selecionado ({label}):",
 
   "server.exitedDuring": "codex app-server encerrou durante {method}",
