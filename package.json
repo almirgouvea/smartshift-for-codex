@@ -60,6 +60,10 @@
         "title": "%command.newThread%"
       },
       {
+        "command": "smartShift.history",
+        "title": "%command.history%"
+      },
+      {
         "command": "smartShift.restartServer",
         "title": "%command.restartServer%"
       },

@@ -20,6 +20,7 @@ export function activate(context: vscode.ExtensionContext): void {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.commands.registerCommand("smartShift.newThread", () => panel.newThread()),
+    vscode.commands.registerCommand("smartShift.history", () => panel.showHistory()),
     vscode.commands.registerCommand("smartShift.restartServer", () => panel.restart()),
     vscode.commands.registerCommand("smartShift.showLog", () => log.show()),
     vscode.workspace.onDidChangeConfiguration((e) => {
