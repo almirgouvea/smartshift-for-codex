@@ -97,6 +97,7 @@
   // O mesmo botão envia e, durante um pedido, interrompe.
   sendBtn.addEventListener("click", () => (busy ? vscode.postMessage({ type: "interrupt" }) : send()));
   $("new").addEventListener("click", () => vscode.postMessage({ type: "newThread" }));
+  $("history").addEventListener("click", () => vscode.postMessage({ type: "openHistory" }));
   input.addEventListener("input", requestPreview);
   input.addEventListener("keydown", (e) => {
     // Enter envia; Shift+Enter quebra a linha; durante a composição de IME (acentos), Enter não envia.
@@ -321,6 +322,39 @@
         box.appendChild(b);
         log.appendChild(box);
         scroll();
+        break;
+      }
+      case "history": {
+        // Mensagens de uma conversa retomada: no fim ao retomar, no começo ao carregar as anteriores.
+        const frag = document.createDocumentFragment();
+        for (const it of m.items || []) {
+          if (it.kind === "user") {
+            const box = el("div", "msg user past");
+            box.appendChild(el("div", "text", it.text));
+            frag.appendChild(box);
+          } else {
+            frag.appendChild(el("div", it.kind === "agent" ? "msg agent" : "msg system", it.text));
+          }
+        }
+        let more = /** @type {HTMLElement | null} */ (log.querySelector(".load-earlier"));
+        if (m.prepend) {
+          const before = log.scrollHeight;
+          log.insertBefore(frag, more ? more.nextSibling : log.firstChild);
+          log.scrollTop += log.scrollHeight - before;
+        } else {
+          log.appendChild(frag);
+          scroll();
+        }
+        if (m.more && !more) {
+          more = el("button", "link load-earlier", t("ui.loadEarlier"));
+          more.addEventListener("click", () => {
+            more?.remove();
+            vscode.postMessage({ type: "historyMore" });
+          });
+          log.insertBefore(more, log.firstChild);
+        } else if (!m.more && more) {
+          more.remove();
+        }
         break;
       }
       case "backgroundNotifyDone":
