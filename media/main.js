@@ -21,6 +21,8 @@
     return (strings[key] ?? key).replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m));
   }
   const tierLabel = (tier) => t("tier." + tier);
+  /** "1 chamada" / "2 chamadas": chaves <base>.one e <base>.other. */
+  const plural = (base, n) => t(base + (n === 1 ? ".one" : ".other"), { n });
 
   const saved = vscode.getState() || {};
   if (saved.override && [...override.options].some((o) => o.value === saved.override)) override.value = saved.override;
@@ -238,8 +240,8 @@
           el(
             "div",
             "usage",
-            t("ui.usage", { model: m.model, calls: m.calls, tokens: fmtTokens(m.total), pct: m.cachedPct }) +
-              (m.sub ? t("ui.usageSubagents", { calls: m.sub.calls, tokens: fmtTokens(m.sub.total) }) : ""),
+            t("ui.usage", { model: m.model, calls: plural("ui.calls", m.calls), tokens: fmtTokens(m.total), pct: m.cachedPct }) +
+              (m.sub ? t("ui.usageSubagents", { calls: plural("ui.subCalls", m.sub.calls), tokens: fmtTokens(m.sub.total) }) : ""),
           ),
         );
         scroll();

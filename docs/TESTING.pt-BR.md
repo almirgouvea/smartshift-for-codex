@@ -149,7 +149,7 @@ Roteiro manual (22/11/2026, pacote 1.1.0):
 | 2 | Botão redondo durante um pedido | Vira ■ e interrompe | ✅ "Pedido interrompido" |
 | 3 | Só leitura, pedindo para criar um arquivo | O arquivo não é criado | ✅ o arquivo não foi criado; o Codex pediu permissão para sair do só leitura e parou quando foi negada |
 | 4 | Acesso total e depois Cancelar | O chip volta ao modo anterior, e as configurações não mudam | ✅ o chip voltou para "Pedir aprovação" |
-| 5 | `approvalPolicy: never` com `workspace-write` nas Configurações | O chip mostra "Personalizado" | a fazer |
+| 5 | `approvalPolicy: never` com `workspace-write` nas Configurações | O chip mostra "Personalizado" | ✅ mostrou "Custom" com `never` e voltou para "Pedir aprovação" com `on-request` |
 | 6 | Editor desligado com um trecho selecionado | O pedido não mostra "Seleção incluída" | ✅ desligado: nada; ligado: "Seleção incluída: rag.py:10-12" |
 | 7 | Pedido com subagente | "subagente trabalhando (gpt-6-luna)" na linha de trabalho e "· subagentes" na linha de uso | ✅ "subagente trabalhando (gpt-6-luna)" e "· subagentes: 1 chamadas, 20,4 mil tokens" |
 | 8 | Barra lateral estreita | Os seletores continuam legíveis; se não couber, Editor e enviar descem para outra linha | ✅ depois do ajuste (ver abaixo) |

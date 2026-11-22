@@ -385,3 +385,18 @@ test("combinação personalizada segue o sandbox atual das configurações", () 
   assert.equal(accessModeOf("read-only", "untrusted"), "custom");
   assert.deepEqual(turnSandboxPolicy("read-only", { type: "dangerFullAccess" }, false), { type: "readOnly" });
 });
+
+test("singular e plural das chamadas na linha de uso", () => {
+  setLocale("en");
+  assert.equal(t("ui.calls.one", { n: 1 }), "1 model call");
+  assert.equal(t("ui.calls.other", { n: 4 }), "4 model calls");
+  assert.equal(t("ui.subCalls.one", { n: 1 }), "1 call");
+  assert.equal(t("ui.subCalls.other", { n: 3 }), "3 calls");
+  assert.ok(!t("ui.usage").includes("model calls"));
+  setLocale("pt");
+  assert.equal(t("ui.calls.one", { n: 1 }), "1 chamada ao modelo");
+  assert.equal(t("ui.calls.other", { n: 4 }), "4 chamadas ao modelo");
+  assert.equal(t("ui.subCalls.one", { n: 1 }), "1 chamada");
+  assert.equal(t("ui.subCalls.other", { n: 3 }), "3 chamadas");
+  assert.ok(!t("ui.usageSubagents").includes("chamadas"));
+});
