@@ -59,7 +59,8 @@ export function cleanUserText(raw: string): HistoryEntry | undefined {
   }
   for (const locale of LOCALES) {
     const head = dictionaryFor(locale)["prompt.selection"].split("{label}")[0];
-    const i = text.indexOf("\n\n" + head);
+    // O trecho anexado pela extensão é sempre o último bloco: o texto da pessoa pode citar a mesma frase antes.
+    const i = text.lastIndexOf("\n\n" + head);
     if (i >= 0) text = text.slice(0, i);
   }
   text = text.trim();

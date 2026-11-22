@@ -50,6 +50,9 @@ test("fala da pessoa sem as instruções que a extensão anexa, nas duas língua
   assert.deepEqual(cleanUserText(en["prompt.continuation"] + "\n\n$ npm test"), { kind: "system", text: "Comando em segundo plano terminou" });
   assert.deepEqual(cleanUserText(dictionaryFor("pt")["prompt.execute"]), { kind: "system", text: "Executando o plano" });
   assert.equal(cleanUserText("   "), undefined);
+  // Só o último bloco é o trecho anexado pela extensão: o texto da pessoa pode citar a mesma frase antes.
+  const quoted = "por que aparece\n\nTrecho selecionado (x) no log?";
+  assert.deepEqual(cleanUserText(quoted + "\n\nTrecho selecionado (a.ts:1):\n```\nc\n```"), { kind: "user", text: quoted });
 });
 
 test("pedidos do Codex (mais novo primeiro) viram mensagens em ordem", () => {

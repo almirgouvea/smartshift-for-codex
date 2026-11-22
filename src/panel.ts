@@ -169,6 +169,10 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private updatingAccess = false;
   /** Cursor para os pedidos anteriores da conversa retomada. */
   private historyCursor?: string;
+  /** Conversa sendo retomada agora (um resultado descartado dela não pode aposentá-la). */
+  private resumingId?: string;
+  /** Quem espera o webview ficar pronto (retomar pelo comando com o painel ainda fechado). */
+  private readyWaiters: (() => void)[] = [];
   /** Resultados avisados (modo notify) esperando o clique em Continuar. */
   private notified?: { done: FinishedCommand[]; origin: WaitOrigin };
 
@@ -214,6 +218,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         this.postAccess();
         this.postWaiting();
         if (this.lastStatus) this.post(this.lastStatus);
+        for (const resolve of this.readyWaiters.splice(0)) resolve();
         await this.ensureServer();
         break;
       case "preview":
@@ -250,7 +255,13 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         await this.showHistory();
         break;
       case "historyMore":
-        await this.loadHistoryPage(true);
+        try {
+          await this.loadHistoryPage(true);
+        } catch (e) {
+          this.log.appendLine(`history: ${(e as Error).message}`);
+          this.post({ type: "note", kind: "error", text: t("note.historyLoadFailed", { error: (e as Error).message }) });
+          this.post({ type: "history", items: [], more: true, prepend: true }); // o botão volta para tentar de novo
+        }
         break;
       case "continueBackground":
         await this.continueNotified();
@@ -607,10 +618,16 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   // ---------- Conversa ----------
 
-  private async ensureThread(): Promise<ThreadState> {
+  private async ensureThread(gen = this.generation): Promise<ThreadState | undefined> {
     if (this.thread) return this.thread;
-    const { state } = await this.openThread("thread/start", {});
+    const { state, readOnly } = await this.openThread("thread/start", {});
+    if (gen !== this.generation) {
+      // ＋ New ou uma retomada enquanto o Codex abria: esta conversa não é mais a do painel.
+      this.retired.add(state.id);
+      return undefined;
+    }
     this.thread = state;
+    if (readOnly) this.post({ type: "note", kind: "info", text: t("note.readOnly") });
     return state;
   }
 
@@ -619,7 +636,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
    * instruções (com o modo dos comandos em segundo plano), modelo dos subagentes e espera longa.
    * Não altera `this.thread`: quem chama decide se o resultado ainda vale.
    */
-  private async openThread(method: "thread/start" | "thread/resume", extra: Json): Promise<{ res: Json; state: ThreadState }> {
+  private async openThread(method: "thread/start" | "thread/resume", extra: Json): Promise<{ res: Json; state: ThreadState; readOnly: boolean }> {
     const cfg = this.cfg();
     // null = automático (instrução contra consultas de 1 s no Windows); "" desliga. A de comandos em segundo plano é somada.
     const custom = cfg.get<string | null>("developerInstructions", null);
@@ -659,10 +676,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     this.log.appendLine(`${method === "thread/start" ? "thread started" : "thread resumed"}: ${state.id} (sandbox ${res.sandbox?.type})`);
     this.log.appendLine(`subagents: ${sub.model ? `${sub.model} (${sub.effort})` : "inherit"}${sub.notes.length ? ` [${sub.notes.join("; ")}]` : ""}`);
     this.log.appendLine(`subagent wait: ${wait ? `${wait.min_wait_timeout_ms / 60000} min` : "Codex default"}`);
-    if (cfg.get("sandbox") === "workspace-write" && res.sandbox?.type === "readOnly") {
-      this.post({ type: "note", kind: "info", text: t("note.readOnly") });
-    }
-    return { res, state };
+    // A nota de só leitura fica com quem chama: o resultado pode ser descartado (＋ New no meio).
+    const readOnly = cfg.get("sandbox") === "workspace-write" && res.sandbox?.type === "readOnly";
+    return { res, state, readOnly };
   }
 
   // ---------- Histórico ----------
@@ -679,8 +695,12 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     qp.matchOnDescription = true;
     const threads: Json[] = [];
     let cursor: string | undefined;
+    let loading = false;
     const load = async () => {
+      if (loading) return; // Enter de novo em "Carregar mais…" enquanto carrega
+      loading = true;
       qp.busy = true;
+      const firstNew = threads.length;
       try {
         const res = await client.request("thread/list", { cwd, limit: 20, sortKey: "updated_at", ...(cursor ? { cursor } : {}) });
         threads.push(...(res.data ?? []));
@@ -693,7 +713,10 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         }));
         if (cursor) items.push({ label: t("history.more"), more: true, alwaysShow: true });
         qp.items = items;
+        // Depois de "Carregar mais…", a seleção vai para a primeira conversa nova, não volta ao topo.
+        if (firstNew > 0 && items[firstNew]) qp.activeItems = [items[firstNew]];
       } finally {
+        loading = false;
         qp.busy = false;
       }
     };
@@ -728,30 +751,56 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   /** Retoma uma conversa anterior: como ＋ New sobre a atual, depois thread/resume e as últimas mensagens. */
   private async resumeThread(info: Json): Promise<void> {
+    // Pelo comando, o painel pode nunca ter sido aberto: abre e espera ele ficar pronto, senão as mensagens se perdem.
+    if (!this.view) {
+      const ready = new Promise<void>((resolve) => {
+        this.readyWaiters.push(resolve);
+        setTimeout(resolve, 10_000);
+      });
+      await vscode.commands.executeCommand("smartShift.chat.focus");
+      await ready;
+    }
+    await this.ensureServer();
+    if (!this.client) return;
     this.newThread();
     // Uma conversa deixada com ＋ New volta a valer: os eventos dela precisam aparecer de novo.
     this.retired.delete(info.id);
+    this.resumingId = info.id;
     const gen = this.generation;
     this.sending = true;
     this.post({ type: "busy", busy: true });
     try {
-      const { res, state } = await this.openThread("thread/resume", { threadId: info.id, excludeTurns: true });
-      if (gen !== this.generation) return; // ＋ New ou outra retomada no meio
+      const { res, state, readOnly } = await this.openThread("thread/resume", { threadId: info.id, excludeTurns: true });
+      if (gen !== this.generation) {
+        // ＋ New ou outra conversa no meio: os eventos desta não podem cair na conversa atual.
+        if (this.thread?.id !== state.id && this.resumingId !== state.id) this.retired.add(state.id);
+        return;
+      }
       // O nível volta pelo último modelo usado, para o próximo pedido aproveitar o cache.
       const tier = tierForModel(res.model, this.routerConfig().tiers);
       state.floor = tier ?? "simple";
       if (tier) state.floorReasons = [t("floor.keepsCache", { tier: tierLabel(tier) })];
       state.lastModel = res.model ?? undefined;
       this.thread = state;
-      this.post({ type: "systemMessage", text: t("sys.resumed", { title: threadTitle(info) }) });
+      // Notas antes da linha "Conversa retomada": as mensagens anteriores entram logo abaixo dela.
+      if (readOnly) this.post({ type: "note", kind: "info", text: t("note.readOnly") });
       if (!tier && res.model) this.post({ type: "note", kind: "info", text: t("note.unknownModelTier", { model: res.model }) });
+      this.post({ type: "systemMessage", text: t("sys.resumed", { title: threadTitle(info) }), marker: "resumed" });
       this.postFloor();
-      await this.loadHistoryPage(false);
+      try {
+        await this.loadHistoryPage(false);
+      } catch (e) {
+        // A conversa foi retomada: só as mensagens antigas não vieram. O próximo pedido continua nela.
+        this.log.appendLine(`history: ${(e as Error).message}`);
+        this.post({ type: "note", kind: "error", text: t("note.historyLoadFailed", { error: (e as Error).message }) });
+      }
     } catch (e) {
       if (gen !== this.generation) return;
       this.thread = undefined;
+      this.postFloor();
       this.post({ type: "note", kind: "error", text: t("note.resumeFailed", { error: (e as Error).message }) });
     } finally {
+      if (this.resumingId === info.id && gen === this.generation) this.resumingId = undefined;
       if (gen === this.generation) {
         this.sending = false;
         if (!this.turn) this.post({ type: "busy", busy: false });
@@ -803,8 +852,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     if (this.models.length === 0) return; // ainda sem login
 
     const sel = forced || !useSelection ? undefined : this.selection();
-    await this.ensureThread();
-    if (gen !== this.generation) return; // Nova conversa ou ■ durante a preparação
+    await this.ensureThread(gen);
+    if (gen !== this.generation || !this.thread) return; // Nova conversa ou ■ durante a preparação
     const route = this.route(text, override, sel, forced);
     const input = text + (sel?.block ?? "");
 

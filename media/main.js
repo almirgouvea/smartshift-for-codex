@@ -236,7 +236,7 @@
         scroll();
         break;
       case "systemMessage":
-        log.appendChild(el("div", "msg system", m.text));
+        log.appendChild(el("div", "msg system" + (m.marker === "resumed" ? " resumed-marker" : ""), m.text));
         scroll();
         break;
       case "floor": {
@@ -336,24 +336,29 @@
             frag.appendChild(el("div", it.kind === "agent" ? "msg agent" : "msg system", it.text));
           }
         }
+        // O botão entra ou sai antes de medir a altura, para a posição de leitura não pular.
+        const before = log.scrollHeight;
         let more = /** @type {HTMLElement | null} */ (log.querySelector(".load-earlier"));
+        if (m.more && !more) {
+          more = el("button", "link load-earlier", t("ui.loadEarlier"));
+          const btn = more;
+          btn.addEventListener("click", () => {
+            btn.remove();
+            vscode.postMessage({ type: "historyMore" });
+          });
+          log.insertBefore(btn, log.firstChild);
+        } else if (!m.more && more) {
+          more.remove();
+        }
         if (m.prepend) {
-          const before = log.scrollHeight;
-          log.insertBefore(frag, more ? more.nextSibling : log.firstChild);
+          // As mensagens anteriores entram logo abaixo da linha "Conversa retomada", acima das que já estavam.
+          const marker = log.querySelector(".resumed-marker");
+          const top = log.querySelector(".load-earlier");
+          log.insertBefore(frag, marker ? marker.nextSibling : top ? top.nextSibling : log.firstChild);
           log.scrollTop += log.scrollHeight - before;
         } else {
           log.appendChild(frag);
           scroll();
-        }
-        if (m.more && !more) {
-          more = el("button", "link load-earlier", t("ui.loadEarlier"));
-          more.addEventListener("click", () => {
-            more?.remove();
-            vscode.postMessage({ type: "historyMore" });
-          });
-          log.insertBefore(more, log.firstChild);
-        } else if (!m.more && more) {
-          more.remove();
         }
         break;
       }
