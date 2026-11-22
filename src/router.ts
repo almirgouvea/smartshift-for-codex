@@ -246,7 +246,7 @@ export function escalationSignals(stats: TurnStats, cfg: SignalConfig): string[]
   return reasons;
 }
 
-export const planInstructions = (): string => t("prompt.plan");
+export const planInstructions = (explorer = false): string => t("prompt.plan") + (explorer ? t("prompt.planExplorer") : "");
 
 /** Atualiza a contagem de erros seguidos depois de cada comando. */
 export function trackCommand(stats: TurnStats, failed: boolean): void {
@@ -288,4 +288,172 @@ export function resolveTier(tier: Tier, models: ModelInfo[]): ResolvedTier {
     effort = model.defaultReasoningEffort;
   }
   return { model: model.id, effort, notes };
+}
+
+// ---------- Subagentes ----------
+
+/** Nível cujo modelo os subagentes usam, ou "inherit" para herdar o modelo da conversa (padrão do Codex). */
+export type SubagentChoice = TierName | "inherit";
+
+export function toSubagentChoice(value: unknown): SubagentChoice {
+  if (value === "inherit") return "inherit";
+  return toTierName(value) ?? "simple";
+}
+
+export interface SubagentSetup {
+  /** Vai em `thread/start` → `config`. Ausente em "inherit". */
+  config?: { agents: { default_subagent_model: string; default_subagent_reasoning_effort: string } };
+  model?: string;
+  effort?: string;
+  notes: string[];
+}
+
+/** Modelo e esforço dos subagentes, conferidos contra os modelos da conta. */
+export function subagentSetup(choice: SubagentChoice, tiers: Record<TierName, Tier>, models: ModelInfo[]): SubagentSetup {
+  if (choice === "inherit") return { notes: [] };
+  const r = resolveTier(tiers[choice], models);
+  return {
+    config: { agents: { default_subagent_model: r.model, default_subagent_reasoning_effort: r.effort } },
+    model: r.model,
+    effort: r.effort,
+    notes: r.notes,
+  };
+}
+
+// ---------- Uso de tokens de um pedido ----------
+
+export interface TokenTotals {
+  inputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
+}
+
+export interface UsageDelta {
+  total: number;
+  input: number;
+  cached: number;
+  calls: number;
+}
+
+/** Gasto entre dois totais acumulados de uma conversa. Sem início, conta desde zero. */
+export function usageDelta(start: TokenTotals | undefined, end: TokenTotals | undefined, calls: number): UsageDelta {
+  if (!end) return { total: 0, input: 0, cached: 0, calls: 0 };
+  const s = start ?? { inputTokens: 0, cachedInputTokens: 0, totalTokens: 0 };
+  return {
+    total: end.totalTokens - s.totalTokens,
+    input: end.inputTokens - s.inputTokens,
+    cached: end.cachedInputTokens - s.cachedInputTokens,
+    calls,
+  };
+}
+
+export interface TurnUsage {
+  total: number;
+  calls: number;
+  cachedPct: number;
+  /** Parte dos subagentes, quando houve. */
+  sub?: { total: number; calls: number };
+}
+
+export function combineUsage(main: UsageDelta, subs: UsageDelta[]): TurnUsage {
+  const sum = (list: UsageDelta[]) =>
+    list.reduce((a, d) => ({ total: a.total + d.total, input: a.input + d.input, cached: a.cached + d.cached, calls: a.calls + d.calls }), {
+      total: 0,
+      input: 0,
+      cached: 0,
+      calls: 0,
+    });
+  const sub = sum(subs);
+  const all = sum([main, sub]);
+  const usage: TurnUsage = {
+    total: all.total,
+    calls: all.calls,
+    cachedPct: all.input > 0 ? Math.round((all.cached / all.input) * 100) : 0,
+  };
+  if (sub.total > 0) usage.sub = { total: sub.total, calls: sub.calls };
+  return usage;
+}
+
+export type SubagentEvent = "main" | "usage" | "active" | "ignore";
+
+/**
+ * O SmartShift é o único cliente do app-server que ele abre: outra conversa só pode ser um subagente
+ * da conversa atual ou uma conversa abandonada (`retired`: as anteriores e os subagentes delas).
+ * Do subagente interessam só o uso de tokens e quando ele começa a trabalhar.
+ * O uso vale mesmo fora de um pedido, para manter a base do subagente em dia (ver recordSubagentUsage).
+ */
+export function subagentEvent(
+  method: string,
+  threadId: string | undefined,
+  mainThreadId: string | undefined,
+  turnActive: boolean,
+  statusType?: string,
+  retired?: ReadonlySet<string>,
+): SubagentEvent {
+  if (threadId && retired?.has(threadId)) return "ignore";
+  if (!threadId || !mainThreadId || threadId === mainThreadId) return "main";
+  if (method === "thread/tokenUsage/updated") return "usage";
+  if (turnActive && method === "thread/status/changed" && statusType === "active") return "active";
+  return "ignore";
+}
+
+export interface SubagentTurnUsage {
+  /** Total de cada subagente no início do pedido (undefined = surgiu neste pedido). */
+  childStart: Map<string, TokenTotals | undefined>;
+  childCalls: Map<string, number>;
+}
+
+/**
+ * Guarda o último total do subagente. Dentro de um pedido, também conta a chamada.
+ * Fora de um pedido só a base muda, então um uso atrasado não vai para o pedido seguinte.
+ */
+export function recordSubagentUsage(
+  children: Map<string, TokenTotals>,
+  turn: SubagentTurnUsage | undefined,
+  id: string,
+  total: TokenTotals,
+): void {
+  if (turn) {
+    if (!turn.childStart.has(id)) turn.childStart.set(id, children.get(id));
+    turn.childCalls.set(id, (turn.childCalls.get(id) ?? 0) + 1);
+  }
+  children.set(id, total);
+}
+
+// ---------- Modos de acesso (como no Codex) ----------
+
+export type AccessMode = "readOnly" | "ask" | "full";
+
+const ACCESS: Record<AccessMode, { sandbox: string; approvalPolicy: string }> = {
+  readOnly: { sandbox: "read-only", approvalPolicy: "on-request" },
+  ask: { sandbox: "workspace-write", approvalPolicy: "on-request" },
+  full: { sandbox: "danger-full-access", approvalPolicy: "never" },
+};
+
+/** Modo correspondente às configurações; uma combinação fora da tabela é "custom". */
+export function accessModeOf(sandbox: string, approvalPolicy: string): AccessMode | "custom" {
+  const hit = (Object.keys(ACCESS) as AccessMode[]).find((m) => ACCESS[m].sandbox === sandbox && ACCESS[m].approvalPolicy === approvalPolicy);
+  return hit ?? "custom";
+}
+
+export function accessSettings(mode: AccessMode): { sandbox: string; approvalPolicy: string } {
+  return { ...ACCESS[mode] };
+}
+
+/**
+ * Sandbox de um turno, a partir da configuração `smartShift.sandbox` atual (vale também para uma
+ * combinação personalizada). O que vai no `turn/start` continua valendo nos turnos seguintes,
+ * por isso todo turno manda o seu. O planejamento é sempre só leitura.
+ * `canWrite` falso (Windows sem o sandbox configurado) mantém `workspace-write` em só leitura,
+ * como o próprio Codex decide nesse caso.
+ */
+export function turnSandboxPolicy(sandboxSetting: string, threadSandbox: unknown, plan: boolean, canWrite = true): unknown {
+  if (plan || sandboxSetting === "read-only") return { type: "readOnly" };
+  if (sandboxSetting === "danger-full-access") return { type: "dangerFullAccess" };
+  if (sandboxSetting === "workspace-write") {
+    if (!canWrite) return { type: "readOnly" };
+    const ws = (threadSandbox as { type?: string } | undefined)?.type === "workspaceWrite";
+    return ws ? threadSandbox : { type: "workspaceWrite" };
+  }
+  return threadSandbox;
 }

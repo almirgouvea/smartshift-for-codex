@@ -3,12 +3,22 @@ import { AppServerClient, Json } from "./appServer";
 import { CodexNotFoundError, locateCodex } from "./codexLocator";
 import { dictionary, getLocale, t, tierLabel } from "./i18n";
 import {
+  AccessMode,
+  accessModeOf,
+  accessSettings,
+  turnSandboxPolicy,
   classify,
+  combineUsage,
   decide,
   defaultWindowsInstructions,
   trackCommand,
   escalationSignals,
+  recordSubagentUsage,
   signalsForTurn,
+  subagentEvent,
+  subagentSetup,
+  toSubagentChoice,
+  usageDelta,
   executePrompt,
   maxTier,
   ModelInfo,
@@ -23,6 +33,7 @@ import {
   Tier,
   TierName,
   TIER_ORDER,
+  TokenTotals,
   toTierName,
   TurnStats,
 } from "./router";
@@ -51,12 +62,6 @@ interface Selection {
   lines: number;
 }
 
-interface TokenTotals {
-  inputTokens: number;
-  cachedInputTokens: number;
-  totalTokens: number;
-}
-
 interface ThreadState {
   id: string;
   /** Nível mínimo da conversa. Só sobe; volta a "simple" numa conversa nova. */
@@ -66,6 +71,10 @@ interface ThreadState {
   /** Política de sandbox da conversa, para restaurar depois de um turno de planejamento (só leitura). */
   sandbox: Json;
   totals?: TokenTotals;
+  /** Modelo dos subagentes desta conversa (ausente = herdam o da conversa). */
+  subagentModel?: string;
+  /** Último total acumulado de cada subagente (um subagente pode ser retomado em outro pedido). */
+  children: Map<string, TokenTotals>;
 }
 
 type TurnKind = "normal" | "plan" | "execute";
@@ -80,6 +89,9 @@ interface TurnState {
   startTotals?: TokenTotals;
   /** Chamadas ao modelo neste pedido (uma atualização de uso de tokens por chamada). */
   modelCalls: number;
+  /** Total de cada subagente no início do pedido (undefined = surgiu neste pedido). */
+  childStart: Map<string, TokenTotals | undefined>;
+  childCalls: Map<string, number>;
 }
 
 interface PendingPlan {
@@ -93,6 +105,8 @@ interface PlanExecuteConfig {
   planner: Tier;
   executor: TierName;
   autoExecute: boolean;
+  /** Experimental: o planejador delega a leitura dos arquivos a um subagente leve. */
+  explorer: boolean;
 }
 
 export class RouterPanel implements vscode.WebviewViewProvider {
@@ -105,6 +119,18 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private pendingPlan?: PendingPlan;
   private lastPrompt?: { text: string; tier: TierName };
   private lastStatus?: Json;
+  /** Conversas abandonadas por "nova conversa" e os subagentes delas: os eventos delas são ignorados. */
+  private readonly retired = new Set<string>();
+  /** Resultado de windowsSandbox/readiness (undefined = ainda não conferido ou fora do Windows). */
+  private windowsSandboxReady?: boolean;
+
+  /**
+   * Pode escrever na pasta? No Windows, só com o sandbox do Windows pronto, ou se o próprio Codex
+   * já liberou a escrita nesta conversa. Sem isso, "Pedir aprovação" fica só leitura, como o Codex decide.
+   */
+  private canWrite(thread: ThreadState): boolean {
+    return process.platform !== "win32" || this.windowsSandboxReady === true || (thread.sandbox as { type?: string } | undefined)?.type === "workspaceWrite";
+  }
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -137,14 +163,21 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     switch (m.type) {
       case "ready":
         this.postFloor();
+        this.postAccess();
         if (this.lastStatus) this.post(this.lastStatus);
         await this.ensureServer();
         break;
       case "preview":
-        this.post({ type: "preview", route: this.route(m.text ?? "", m.override as Override, this.selection()) });
+        this.post({
+          type: "preview",
+          route: this.route(m.text ?? "", m.override as Override, m.useSelection !== false ? this.selection() : undefined),
+        });
         break;
       case "send":
-        await this.send(String(m.text ?? ""), m.override as Override);
+        await this.send(String(m.text ?? ""), m.override as Override, undefined, m.useSelection !== false);
+        break;
+      case "setAccess":
+        await this.setAccess(m.mode as AccessMode);
         break;
       case "executePlan":
         await this.executePlan();
@@ -267,6 +300,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     if (process.platform !== "win32" || this.cfg().get("sandbox", "workspace-write") !== "workspace-write") return;
     const res = await this.client!.request("windowsSandbox/readiness", {});
     this.log.appendLine(`windows sandbox: ${res.status}`);
+    this.windowsSandboxReady = res.status === "ready";
     if (res.status === "ready") return;
     const elevated = t("sandbox.elevated");
     const unelevated = t("sandbox.unelevated");
@@ -392,7 +426,38 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       planner: raw.planner ?? { model: "gpt-6-astra", effort: "high" },
       executor: toTierName(raw.executor) ?? "medium",
       autoExecute: !!raw.autoExecute,
+      explorer: !!raw.explorer,
     };
+  }
+
+  private accessMode(): AccessMode | "custom" {
+    const cfg = this.cfg();
+    return accessModeOf(cfg.get("sandbox", "workspace-write"), cfg.get("approvalPolicy", "on-request"));
+  }
+
+  /** Atualiza o chip de acesso (também chamado quando as configurações mudam fora do painel). */
+  postAccess(): void {
+    this.post({ type: "access", mode: this.accessMode() });
+  }
+
+  private async setAccess(mode: AccessMode): Promise<void> {
+    if (!["readOnly", "ask", "full"].includes(mode)) return;
+    if (mode === "full") {
+      const enable = t("access.enable");
+      const choice = await vscode.window.showWarningMessage(t("access.confirmFull"), { modal: true }, enable);
+      if (choice !== enable) {
+        this.postAccess(); // devolve o chip ao modo atual
+        return;
+      }
+    }
+    const s = accessSettings(mode);
+    const cfg = this.cfg();
+    await cfg.update("sandbox", s.sandbox, vscode.ConfigurationTarget.Global);
+    await cfg.update("approvalPolicy", s.approvalPolicy, vscode.ConfigurationTarget.Global);
+    this.postAccess();
+    if (mode === "ask" && this.client) {
+      void this.checkWindowsSandbox().catch((e) => this.log.appendLine(`windows sandbox: ${(e as Error).message}`));
+    }
   }
 
   private signalConfig(): SignalConfig {
@@ -468,21 +533,32 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     // null = automático (instrução contra consultas de 1 s no Windows); "" desliga.
     const custom = cfg.get<string | null>("developerInstructions", null);
     const developerInstructions = custom ?? (process.platform === "win32" ? defaultWindowsInstructions() : "");
+    // Subagentes rodam no modelo de um nível (padrão: simples). Só dá para definir ao abrir a conversa.
+    const sub = subagentSetup(toSubagentChoice(cfg.get("subagentTier", "simple")), this.routerConfig().tiers, this.models);
     const res = await this.client!.request("thread/start", {
       cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null,
       sandbox: cfg.get("sandbox", "workspace-write"),
       approvalPolicy: cfg.get("approvalPolicy", "on-request"),
       developerInstructions: developerInstructions || null,
+      ...(sub.config ? { config: sub.config } : {}),
     });
-    this.thread = { id: res.thread.id as string, floor: "simple", floorReasons: [], sandbox: res.sandbox };
+    this.thread = {
+      id: res.thread.id as string,
+      floor: "simple",
+      floorReasons: [],
+      sandbox: res.sandbox,
+      subagentModel: sub.model,
+      children: new Map(),
+    };
     this.log.appendLine(`thread started: ${this.thread.id} (sandbox ${res.sandbox?.type})`);
+    this.log.appendLine(`subagents: ${sub.model ? `${sub.model} (${sub.effort})` : "inherit"}${sub.notes.length ? ` [${sub.notes.join("; ")}]` : ""}`);
     if (cfg.get("sandbox") === "workspace-write" && res.sandbox?.type === "readOnly") {
       this.post({ type: "note", kind: "info", text: t("note.readOnly") });
     }
     return this.thread;
   }
 
-  private async send(text: string, override: Override, forced?: TierName): Promise<void> {
+  private async send(text: string, override: Override, forced?: TierName, useSelection = true): Promise<void> {
     if (!text.trim()) return;
     if (this.turn) {
       void vscode.window.showInformationMessage(t("msg.busy"));
@@ -493,7 +569,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     if (this.models.length === 0) await this.refreshAccount();
     if (this.models.length === 0) return; // ainda sem login
 
-    const sel = forced ? undefined : this.selection();
+    const sel = forced || !useSelection ? undefined : this.selection();
     await this.ensureThread();
     const route = this.route(text, override, sel, forced);
     const input = text + (sel?.block ?? "");
@@ -508,7 +584,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
     if (route.plan) {
       this.pendingPlan = { tier: route.tier, model: route.model, effort: route.effort };
-      await this.startTurn("plan", route.tier, route.plan.model, route.plan.effort, input + planInstructions(), false);
+      await this.startTurn("plan", route.tier, route.plan.model, route.plan.effort, input + planInstructions(this.planConfig().explorer), false);
     } else {
       await this.startTurn("normal", route.tier, route.model, route.effort, input, !route.auto);
     }
@@ -532,6 +608,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       stats: { status: "inProgress", failedCommands: 0, failedFileChanges: 0, filesChanged: 0 },
       startTotals: thread.totals,
       modelCalls: 0,
+      childStart: new Map(thread.children),
+      childCalls: new Map(),
     };
     this.post({ type: "busy", busy: true });
     try {
@@ -541,8 +619,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         model,
         effort,
         // O sandbox passado aqui vale para os próximos turnos também, então é sempre explícito:
-        // só leitura ao planejar, o da conversa nos demais.
-        sandboxPolicy: kind === "plan" ? { type: "readOnly" } : thread.sandbox,
+        // só leitura ao planejar; nos demais, o do modo de acesso escolhido no painel.
+        sandboxPolicy: turnSandboxPolicy(this.cfg().get("sandbox", "workspace-write"), thread.sandbox, kind === "plan", this.canWrite(thread)),
+        approvalPolicy: this.cfg().get("approvalPolicy", "on-request"),
       });
       if (this.turn) this.turn.id = res.turn?.id;
       thread.lastModel = model;
@@ -569,6 +648,16 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   newThread(): void {
+    const old = this.thread;
+    if (old) {
+      // A conversa antiga (e os subagentes dela) não pode contar como subagente da nova.
+      this.retired.add(old.id);
+      for (const id of old.children.keys()) this.retired.add(id);
+      // Um pedido em andamento seria abandonado gastando tokens: interrompe.
+      if (this.client && this.turn?.id) {
+        void this.client.request("turn/interrupt", { threadId: old.id, turnId: this.turn.id }).catch((e) => this.log.appendLine(`interrupt: ${(e as Error).message}`));
+      }
+    }
     this.thread = undefined;
     this.turn = undefined;
     this.pendingPlan = undefined;
@@ -595,7 +684,12 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   // ---------- Eventos do Codex ----------
 
   private onNotification(method: string, p: Json): void {
-    if (p?.threadId && this.thread && p.threadId !== this.thread.id) return;
+    const ev = subagentEvent(method, p?.threadId, this.thread?.id, !!this.turn, p?.status?.type, this.retired);
+    if (ev !== "main") {
+      if (ev === "usage") this.onSubagentUsage(p.threadId, p.tokenUsage?.total);
+      if (ev === "active") this.post({ type: "activity", text: t("activity.subagent", { model: this.thread?.subagentModel ?? this.turn?.model ?? "" }) });
+      return;
+    }
     switch (method) {
       case "item/agentMessage/delta":
         this.post({ type: "agentDelta", itemId: p.itemId, delta: p.delta });
@@ -630,6 +724,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         if (p.success) {
           // A conversa atual guardou a política só leitura; os próximos turnos passam a poder escrever.
           if (this.thread) this.thread.sandbox = { type: "workspaceWrite" };
+          this.windowsSandboxReady = true;
           void vscode.window.showInformationMessage(t("sandbox.done"));
           void this.refreshAccount().catch((e) => this.fail(e));
         } else {
@@ -637,6 +732,11 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         }
         break;
     }
+  }
+
+  private onSubagentUsage(id: string, total: TokenTotals | undefined): void {
+    if (!this.thread || !total) return;
+    recordSubagentUsage(this.thread.children, this.turn, id, total);
   }
 
   private onTurnCompleted(turnInfo: Json): void {
@@ -675,15 +775,12 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   private postUsage(turn: TurnState): void {
-    const end = this.thread?.totals;
-    if (!end) return;
-    const start = turn.startTotals ?? { inputTokens: 0, cachedInputTokens: 0, totalTokens: 0 };
-    const total = end.totalTokens - start.totalTokens;
-    const input = end.inputTokens - start.inputTokens;
-    const cached = end.cachedInputTokens - start.cachedInputTokens;
-    if (total <= 0) return;
-    const pct = input > 0 ? Math.round((cached / input) * 100) : 0;
-    this.post({ type: "usage", model: turn.model, total, cachedPct: pct, calls: turn.modelCalls });
+    const thread = this.thread;
+    if (!thread?.totals) return;
+    const subs = [...turn.childCalls.entries()].map(([id, calls]) => usageDelta(turn.childStart.get(id), thread.children.get(id), calls));
+    const usage = combineUsage(usageDelta(turn.startTotals, thread.totals, turn.modelCalls), subs);
+    if (usage.total <= 0) return;
+    this.post({ type: "usage", model: turn.model, ...usage });
   }
 
   private onItem(item: Json, done: boolean): void {
@@ -777,23 +874,35 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 </head>
 <body>
   <header>
-    <select id="override" title="${esc(t("ui.overrideTitle"))}">
-      <option value="auto">${esc(t("ui.auto"))}</option>
-      <option value="plan">${esc(t("ui.plan"))}</option>${tiers}
-    </select>
-    <button id="new" class="secondary" title="${esc(t("ui.newTitle"))}">${esc(t("ui.new"))}</button>
+    <span id="floor" class="floor chip"></span>
+    <span class="spacer"></span>
+    <span id="status-dot" class="status-dot hidden" role="status"></span>
+    <button id="new" class="chip-btn" title="${esc(t("ui.newTitle"))}">＋ ${esc(t("ui.new"))}</button>
   </header>
-  <div id="floor" class="floor"></div>
   <div id="status" class="status"></div>
   <div id="status-actions" class="status-actions"></div>
   <main id="log"></main>
   <footer>
     <div id="working" class="working hidden"><span class="spinner"></span><span id="working-text"></span></div>
-    <div id="preview" class="preview"></div>
-    <textarea id="input" rows="4" placeholder="${esc(t("ui.placeholder"))}"></textarea>
-    <div class="actions">
-      <button id="stop" class="secondary hidden">${esc(t("ui.stop"))}</button>
-      <button id="send">${esc(t("ui.send"))}</button>
+    <div class="composer">
+      <div id="preview" class="preview"></div>
+      <textarea id="input" rows="3" placeholder="${esc(t("ui.placeholder"))}"></textarea>
+      <div class="controls">
+        <select id="access" class="chip" title="${esc(t("ui.accessTitle"))}">
+          <option value="readOnly">${esc(t("ui.access.readOnly"))}</option>
+          <option value="ask">${esc(t("ui.access.ask"))}</option>
+          <option value="full">${esc(t("ui.access.full"))}</option>
+          <option value="custom" disabled hidden>${esc(t("ui.access.custom"))}</option>
+        </select>
+        <select id="override" class="chip" title="${esc(t("ui.overrideTitle"))}">
+          <option value="auto">${esc(t("ui.auto"))}</option>
+          <option value="plan">${esc(t("ui.plan"))}</option>${tiers}
+        </select>
+        <span class="end">
+          <button id="editor" class="chip-btn toggle" aria-pressed="true" title="${esc(t("ui.editorTitle"))}">◎ ${esc(t("ui.editor"))}</button>
+          <button id="send" class="round" title="${esc(t("ui.sendTitle"))}" aria-label="${esc(t("ui.send"))}">↑</button>
+        </span>
+      </div>
     </div>
   </footer>
   <script id="strings" type="application/json">${strings}</script>

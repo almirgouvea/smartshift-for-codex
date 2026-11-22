@@ -20,9 +20,9 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 34 testes:
+`npm test` roda 44 testes:
 
-- **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis.
+- **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
 - **Localização do Codex** (`src/test/codexLocator.test.ts`): caminho configurado, PATH, extensão oficial no VS Code portátil, Codex ausente.
 
@@ -80,6 +80,79 @@ O primeiro comando no sandbox do Windows levou 25,8 s. Na v0.2.2, o Codex consul
 | Sem pasta aberta | ✅ pede para abrir a pasta do projeto |
 | Primeiro login | ✅ botão "Entrar com ChatGPT" abre o navegador |
 | Página da extensão em inglês e ícone | ✅ conferidos no VS Code em inglês com o pacote 1.0.0 |
+
+### 6. Subagentes (20/11/2026, codex-cli 0.169)
+
+**O SmartShift consegue escolher o modelo do subagente?** Sim, por `thread/start` → `config: { agents: { default_subagent_model, default_subagent_reasoning_effort } }`. Num pedido de teste, o modelo principal era o `gpt-6.1-sol` e o subagente rodou no `gpt-6-luna` com esforço `low`, segundo o registro de sessão. A ferramenta `spawn_agent` só recebe o nome da tarefa e a mensagem, então pedir o modelo no texto não funciona. Numa conversa temporária (`ephemeral: true`), a criação do subagente falhou.
+
+**Quanto custa delegar?** Um comando de 27 segundos:
+
+| | Chamadas | Tokens |
+|---|---|---|
+| Modelo principal (`gpt-6.1-sol`) | 3 (criar, esperar, responder) | 48 mil |
+| Subagente (`gpt-6-luna`) | 3 | 62 mil |
+| **Total** | 6 | **110 mil** |
+| O mesmo pedido sem subagente | 2 | 32 mil |
+
+O subagente começa sem cache e carrega as próprias instruções e ferramentas. Por isso o SmartShift não faz o Codex delegar sozinho.
+
+**Para onde vão os tokens?** Três sessões reais de 16/11/2026 (103 chamadas, 3,7 milhões de tokens de entrada):
+
+| Parte do custo | Fatia |
+|---|---|
+| Base fixa (instruções e ferramentas, cerca de 16 mil tokens reenviados em toda chamada) | 38% |
+| Instruções inseridas ao longo da conversa | 17% |
+| Saída de buscas e leituras de arquivos | 13% |
+| Raciocínio (estimativa) | 13% |
+| Código escrito nas edições | 10% |
+| Consultas de "já terminou?" (antes da correção) | 5% |
+| Saída de testes, build e instalação | ~2% |
+
+De 81% a 93% da entrada veio do cache. A única saída grande foi no planejamento: o modelo forte leu cerca de 11 mil tokens de arquivos, que ficaram no histórico nas 40 chamadas seguintes. O experimento abaixo testa delegar essa leitura a um subagente.
+
+**Teste manual (✅ 20/11/2026, pacote 1.1.0):** o pedido ficou no nível simples (`gpt-6-luna`). O painel mostrou `gpt-6-luna · 6 chamadas ao modelo · 100,4 mil tokens · 94% da entrada veio do cache · subagentes: 3 chamadas, 51,6 mil tokens`, e o registro de sessão confirmou o subagente em `gpt-6-luna`/`low`. Com o **mesmo modelo** da conversa, o subagente aproveitou o cache (97% da entrada dele). No teste anterior, com modelos diferentes (`gpt-6.1-sol` → `gpt-6-luna`), foram 46%.
+
+Roteiro: numa conversa nova, pedir `use um subagente para rodar node -e "setTimeout(()=>console.log('ok'),20000)" e me diga a saída`. Esperado: aparece "subagente trabalhando (gpt-6-luna)", o painel fica ocupado até a resposta final, a linha de uso termina com "· subagentes: N chamadas, X tokens", e o log do SmartShift mostra `subagents: gpt-6-luna (low)`. Conferir também:
+
+- **Nova conversa enquanto o subagente trabalha:** o pedido antigo para, e o primeiro pedido da conversa nova não mostra "· subagentes" da antiga.
+- **Suas configurações em `[agents]`:** com uma seção `[agents]` em `~/.codex/config.toml` (por exemplo `max_threads = 2`), ver se ela continua valendo nas conversas do SmartShift.
+- **Explorador no planejamento:** o subagente respeita o modo só leitura (não altera arquivos).
+
+**Experimento do explorador (22/11/2026, pacote 1.1.0).** O mesmo pedido (`redesenhe a arquitetura do projeto, migre o código existente e crie testes`) em duas cópias idênticas do projeto RAG, com `planExecute.explorer` desligado (A) e ligado (B). Uma execução de cada.
+
+| | A: sem explorador | B: com explorador |
+|---|---|---|
+| Planejamento (`gpt-6-astra`) | 5 chamadas · 100,7 mil · 24,9 mil sem cache · leu 11,1 mil de arquivos | 8 chamadas · 138,5 mil · 6,8 mil sem cache · não leu arquivos |
+| Explorador (`gpt-6-luna`) | — | 9 chamadas · 290,7 mil · 32,4 mil sem cache |
+| Execução (`gpt-6.1-sol`) | 19 chamadas · 790 mil · 43,1 mil sem cache · leu 1,8 mil | 9 chamadas · 337,6 mil · 43,0 mil sem cache · leu 11,7 mil |
+| Total | 24 chamadas · 891 mil | 26 chamadas · 767 mil |
+| Resultado | arquitetura em camadas, 40 testes passando | arquitetura em camadas, 37 testes passando |
+
+O que o experimento mostrou:
+
+- **No modelo mais caro, funcionou.** O `gpt-6-astra` deixou de ler arquivos, e a entrada sem cache dele caiu de 24,9 mil para 6,8 mil tokens (−73%).
+- **A leitura não sumiu, mudou de lugar.** O explorador gastou 290,7 mil tokens no modelo leve. Como o plano não trazia o conteúdo dos arquivos, o executor precisou ler 11,7 mil tokens de arquivos, contra 1,8 mil em A. O maior contexto da execução ficou igual nas duas (cerca de 48 mil).
+- **O total menor de B não vem do explorador.** Ele vem da execução, que fez 9 chamadas em vez de 19. Em A, o executor tentou rodar a avaliação com o modelo real e parou depois de vários minutos. Isso é variação entre execuções, e a entrada sem cache da execução foi a mesma (43 mil).
+- **Só no planejamento:** A gastou 100,7 mil tokens (24,9 mil sem cache), e B gastou 429 mil (39,2 mil sem cache), a maior parte no modelo leve. B só sai mais barato se o preço do `gpt-6-astra` for muitas vezes maior que o do `gpt-6-luna`.
+
+**Decisão:** o explorador continua experimental e desligado por padrão. Ele tira a leitura do modelo mais caro, mas o custo total não cai de forma clara, e o executor passa a reler os arquivos. Vale medir de novo num projeto bem maior, onde a leitura pesa mais.
+
+### 7. Layout no estilo do Codex (22/11/2026)
+
+No teste manual (item 8), numa barra bem estreita, os seletores encolheram até mostrar só a seta. **Ajuste:** os seletores ganharam largura mínima e, quando não cabe tudo, o Editor e o botão de enviar descem para outra linha. Conferido numa renderização do HTML e do CSS reais com 190, 300 e 420 px.
+
+Roteiro manual (22/11/2026, pacote 1.1.0):
+
+| # | Teste | Esperado | Resultado |
+|---|---|---|---|
+| 1 | Enter, Shift+Enter e acento com tecla morta | Enter envia, Shift+Enter quebra a linha, digitar um acento não envia | ✅ acento não envia, Enter envia, Shift+Enter quebra a linha |
+| 2 | Botão redondo durante um pedido | Vira ■ e interrompe | ✅ "Pedido interrompido" |
+| 3 | Só leitura, pedindo para criar um arquivo | O arquivo não é criado | ✅ o arquivo não foi criado; o Codex pediu permissão para sair do só leitura e parou quando foi negada |
+| 4 | Acesso total e depois Cancelar | O chip volta ao modo anterior, e as configurações não mudam | ✅ o chip voltou para "Pedir aprovação" |
+| 5 | `approvalPolicy: never` com `workspace-write` nas Configurações | O chip mostra "Personalizado" | ✅ mostrou "Custom" com `never` e voltou para "Pedir aprovação" com `on-request` |
+| 6 | Editor desligado com um trecho selecionado | O pedido não mostra "Seleção incluída" | ✅ desligado: nada; ligado: "Seleção incluída: rag.py:10-12" |
+| 7 | Pedido com subagente | "subagente trabalhando (gpt-6-luna)" na linha de trabalho e "· subagentes" na linha de uso | ✅ "subagente trabalhando (gpt-6-luna)" e "· subagentes: 1 chamadas, 20,4 mil tokens" |
+| 8 | Barra lateral estreita | Os seletores continuam legíveis; se não couber, Editor e enviar descem para outra linha | ✅ depois do ajuste (ver abaixo) |
 
 ## Problemas encontrados e corrigidos
 

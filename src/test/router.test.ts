@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dictionary, MessageKey, setLocale, t } from "../i18n";
-import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, signalsForTurn, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
+import { accessModeOf, accessSettings, turnSandboxPolicy, classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, recordSubagentUsage, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
 
 const config: RouterConfig = {
   tiers: {
@@ -245,4 +245,158 @@ test("nomes antigos dos níveis (simples, media, complexa) continuam valendo", (
   assert.equal(toTierName("Medium"), "medium");
   assert.equal(toTierName("outro"), undefined);
   assert.deepEqual(normalizeTierKeys({ simples: 1, media: 2, complexa: 3, lixo: 4 }), { simple: 1, medium: 2, complex: 3 });
+});
+
+// ---------- Subagentes ----------
+
+const accountModels: ModelInfo[] = [
+  { id: "gpt-6.1-sol", isDefault: true, defaultReasoningEffort: "low", supportedReasoningEfforts: ["low", "medium", "high"] },
+  { id: "gpt-6-luna", isDefault: false, defaultReasoningEffort: "medium", supportedReasoningEfforts: ["low", "medium"] },
+];
+
+test("subagentes usam o modelo do nível escolhido", () => {
+  const s = subagentSetup("simple", config.tiers, accountModels);
+  assert.deepEqual(s.config, { agents: { default_subagent_model: "gpt-6-luna", default_subagent_reasoning_effort: "low" } });
+  assert.equal(s.model, "gpt-6-luna");
+  assert.equal(s.effort, "low");
+});
+
+test("inherit não envia configuração de subagentes", () => {
+  assert.deepEqual(subagentSetup("inherit", config.tiers, accountModels), { notes: [] });
+});
+
+test("modelo inexistente para subagentes cai no padrão da conta", () => {
+  const s = subagentSetup("simple", { ...config.tiers, simple: { model: "gpt-inexistente", effort: "low" } }, accountModels);
+  assert.equal(s.config?.agents.default_subagent_model, "gpt-6.1-sol");
+  assert.equal(s.notes.length, 1);
+});
+
+test("toSubagentChoice aceita inherit, nomes antigos e cai em simple", () => {
+  assert.equal(toSubagentChoice("inherit"), "inherit");
+  assert.equal(toSubagentChoice("complexa"), "complex");
+  assert.equal(toSubagentChoice("medium"), "medium");
+  assert.equal(toSubagentChoice(undefined), "simple");
+  assert.equal(toSubagentChoice("xyz"), "simple");
+});
+
+test("usageDelta conta só o gasto desde o início do pedido", () => {
+  const start = { inputTokens: 100, cachedInputTokens: 50, totalTokens: 120 };
+  const end = { inputTokens: 300, cachedInputTokens: 200, totalTokens: 340 };
+  assert.deepEqual(usageDelta(start, end, 2), { total: 220, input: 200, cached: 150, calls: 2 });
+  assert.deepEqual(usageDelta(undefined, end, 1), { total: 340, input: 300, cached: 200, calls: 1 });
+  assert.deepEqual(usageDelta(start, undefined, 0), { total: 0, input: 0, cached: 0, calls: 0 });
+});
+
+test("combineUsage soma subagentes e separa a parte deles", () => {
+  const main = { total: 48000, input: 47900, cached: 44000, calls: 3 };
+  const sub = { total: 62000, input: 61800, cached: 28700, calls: 3 };
+  assert.deepEqual(combineUsage(main, [sub]), { total: 110000, calls: 6, cachedPct: 66, sub: { total: 62000, calls: 3 } });
+  assert.deepEqual(combineUsage(main, []), { total: 48000, calls: 3, cachedPct: 92 });
+  assert.equal(combineUsage({ total: 0, input: 0, cached: 0, calls: 0 }, []).cachedPct, 0);
+});
+
+test("eventos de outra conversa durante o pedido são do subagente", () => {
+  assert.equal(subagentEvent("thread/tokenUsage/updated", "child", "main", true), "usage");
+  assert.equal(subagentEvent("thread/status/changed", "child", "main", true, "active"), "active");
+  assert.equal(subagentEvent("thread/status/changed", "child", "main", true, "idle"), "ignore");
+  assert.equal(subagentEvent("turn/completed", "child", "main", true), "ignore");
+  assert.equal(subagentEvent("item/completed", "child", "main", true), "ignore");
+  // Fora de um pedido, o uso ainda atualiza a base do subagente (ver recordSubagentUsage); a atividade não aparece.
+  assert.equal(subagentEvent("thread/tokenUsage/updated", "child", "main", false), "usage");
+  assert.equal(subagentEvent("thread/status/changed", "child", "main", false, "active"), "ignore");
+  assert.equal(subagentEvent("turn/completed", "main", "main", true), "main");
+  assert.equal(subagentEvent("error", undefined, "main", true), "main");
+  assert.equal(subagentEvent("item/completed", "x", undefined, false), "main");
+});
+
+test("planejamento com explorador pede um subagente", () => {
+  setLocale("pt");
+  assert.equal(planInstructions(), t("prompt.plan"));
+  assert.ok(planInstructions(true).startsWith(t("prompt.plan")));
+  assert.match(planInstructions(true), /subagente/);
+  setLocale("en");
+  assert.match(planInstructions(true), /subagent/);
+  setLocale("pt");
+});
+
+test("conversa abandonada (nova conversa durante um pedido) não conta como subagente", () => {
+  const retired = new Set(["old", "old-child"]);
+  assert.equal(subagentEvent("thread/tokenUsage/updated", "old", "new", true, undefined, retired), "ignore");
+  assert.equal(subagentEvent("thread/status/changed", "old-child", "new", true, "active", retired), "ignore");
+  assert.equal(subagentEvent("thread/tokenUsage/updated", "child", "new", true, undefined, retired), "usage");
+  // Entre "nova conversa" e o próximo pedido ainda não há conversa atual: o fim da antiga não pode passar como principal.
+  assert.equal(subagentEvent("turn/completed", "old", undefined, false, undefined, retired), "ignore");
+});
+
+test("uso de subagente entre pedidos só atualiza a base, sem ir para o pedido seguinte", () => {
+  const children = new Map<string, { inputTokens: number; cachedInputTokens: number; totalTokens: number }>();
+  const t1 = { inputTokens: 100, cachedInputTokens: 0, totalTokens: 110 };
+  const late = { inputTokens: 300, cachedInputTokens: 100, totalTokens: 320 };
+  const t3 = { inputTokens: 500, cachedInputTokens: 300, totalTokens: 530 };
+  // Pedido 1: o subagente aparece e gasta.
+  const turn1 = { childStart: new Map(), childCalls: new Map<string, number>() };
+  recordSubagentUsage(children, turn1, "c", t1);
+  assert.equal(turn1.childStart.get("c"), undefined);
+  assert.equal(turn1.childCalls.get("c"), 1);
+  // Entre pedidos: uso atrasado só move a base.
+  recordSubagentUsage(children, undefined, "c", late);
+  assert.deepEqual(children.get("c"), late);
+  // Pedido 2: começa da base atualizada e conta só o que gastou nele.
+  const turn2 = { childStart: new Map(children), childCalls: new Map<string, number>() };
+  recordSubagentUsage(children, turn2, "c", t3);
+  assert.deepEqual(usageDelta(turn2.childStart.get("c"), children.get("c"), turn2.childCalls.get("c") ?? 0), { total: 210, input: 200, cached: 200, calls: 1 });
+});
+
+// ---------- Modos de acesso ----------
+
+test("modos de acesso a partir das configurações", () => {
+  assert.equal(accessModeOf("read-only", "on-request"), "readOnly");
+  assert.equal(accessModeOf("workspace-write", "on-request"), "ask");
+  assert.equal(accessModeOf("danger-full-access", "never"), "full");
+  assert.equal(accessModeOf("workspace-write", "never"), "custom");
+  assert.equal(accessModeOf("read-only", "untrusted"), "custom");
+});
+
+test("accessSettings é o inverso de accessModeOf", () => {
+  for (const m of ["readOnly", "ask", "full"] as const) {
+    const s = accessSettings(m);
+    assert.equal(accessModeOf(s.sandbox, s.approvalPolicy), m);
+  }
+});
+
+test("sandbox de cada turno vem da configuração sandbox", () => {
+  const ws = { type: "workspaceWrite", writableRoots: ["C:/x"] };
+  assert.deepEqual(turnSandboxPolicy("read-only", ws, false), { type: "readOnly" });
+  assert.deepEqual(turnSandboxPolicy("workspace-write", ws, false), ws);
+  assert.deepEqual(turnSandboxPolicy("workspace-write", { type: "readOnly" }, false), { type: "workspaceWrite" });
+  assert.deepEqual(turnSandboxPolicy("danger-full-access", ws, false), { type: "dangerFullAccess" });
+  assert.deepEqual(turnSandboxPolicy("danger-full-access", ws, true), { type: "readOnly" });
+  assert.deepEqual(turnSandboxPolicy("outro", ws, false), ws);
+});
+
+test("sem escrita liberada (Windows sem sandbox), pedir aprovação fica só leitura", () => {
+  const ro = { type: "readOnly" };
+  assert.deepEqual(turnSandboxPolicy("workspace-write", ro, false, false), { type: "readOnly" });
+  assert.deepEqual(turnSandboxPolicy("danger-full-access", ro, false, false), { type: "dangerFullAccess" });
+});
+
+test("combinação personalizada segue o sandbox atual das configurações", () => {
+  // Conversa começou em acesso total; nas configurações o sandbox virou só leitura com approval untrusted.
+  assert.equal(accessModeOf("read-only", "untrusted"), "custom");
+  assert.deepEqual(turnSandboxPolicy("read-only", { type: "dangerFullAccess" }, false), { type: "readOnly" });
+});
+
+test("singular e plural das chamadas na linha de uso", () => {
+  setLocale("en");
+  assert.equal(t("ui.calls.one", { n: 1 }), "1 model call");
+  assert.equal(t("ui.calls.other", { n: 4 }), "4 model calls");
+  assert.equal(t("ui.subCalls.one", { n: 1 }), "1 call");
+  assert.equal(t("ui.subCalls.other", { n: 3 }), "3 calls");
+  assert.ok(!t("ui.usage").includes("model calls"));
+  setLocale("pt");
+  assert.equal(t("ui.calls.one", { n: 1 }), "1 chamada ao modelo");
+  assert.equal(t("ui.calls.other", { n: 4 }), "4 chamadas ao modelo");
+  assert.equal(t("ui.subCalls.one", { n: 1 }), "1 chamada");
+  assert.equal(t("ui.subCalls.other", { n: 3 }), "3 chamadas");
+  assert.ok(!t("ui.usageSubagents").includes("chamadas"));
 });

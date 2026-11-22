@@ -24,8 +24,8 @@ Simple questions go to a light model. Big tasks go to a strong model, which writ
 ## How to use
 
 1. Click the **SmartShift** icon in the activity bar.
-2. Type your request. While you type, **"Will use: …"** shows which model will run it and why.
-3. Send with **Ctrl+Enter**.
+2. Type your request. While you type, **"Will use: …"** at the top of the text box shows which model will run it and why.
+3. Send with **Enter** (Shift+Enter for a new line).
 
 After each request you see the model used, the number of model calls, the tokens spent and how much of the input came from the cache.
 
@@ -64,14 +64,18 @@ Every decision is local: rules on the request text and on events Codex already s
    - failed to apply changes;
    - changed 8 or more files. When executing a plan this doesn't count, because the size was already planned.
 5. **Your account's models.** The configured model is checked against the models on your account. If it doesn't exist, SmartShift uses the Codex default and shows a warning in the preview. If the effort isn't supported, it uses the model's default effort.
+6. **Subagents.** When you ask Codex to use a subagent ("use a subagent to run the tests"), it runs on the model of the `smartShift.subagentTier` tier (default: *simple*), and its tokens count in the request's usage. Subagents start without cache, so Codex doesn't create them on its own: in a measured test, delegating one command cost 110k tokens against 32k without a subagent. They pay off when a task produces a lot of output that the main conversation doesn't need to keep.
 
 In the panel:
 
-- The top shows the **conversation tier**. Hover to see why it went up.
-- Warnings such as **model switch (cache loss)** and **model not available** show in yellow in the preview.
-- The selector offers **Automatic**, **Plan → execute** or forcing a tier.
+- The top shows the **conversation tier**. Hover to see why it went up. A green dot means SmartShift is ready.
+- Warnings such as **model switch (cache loss)** and **model not available** show in yellow at the top of the text box.
+- The row under the text box works like Codex's:
+  - **Access:** **Read-only**, **Ask for approval** (default) or **Full access**. Full access asks for confirmation. The choice applies from the next request. Planning is always read-only.
+  - **Mode:** **Automatic**, **Plan → execute** or forcing a tier.
+  - **Editor:** sends the code selected in the editor along with the request. Click to turn it off.
+  - **Round button:** sends. During a request, it stops the request.
 - A button retries the last request **one tier up**.
-- If text is selected in the editor, it is sent along with the request.
 - Commands and file changes that need approval open a dialog with **Allow / Allow for this session / Deny**.
 
 ## Default tiers
@@ -104,7 +108,8 @@ In the panel:
 |---|---|
 | `smartShift.language` | Panel language: `auto` (same as VS Code), `en` or `pt-BR` |
 | `smartShift.tiers` | Model and effort for each tier |
-| `smartShift.planExecute` | `when`: `complex` or `never`. `planner`: who plans. `executor`: tier that executes. `autoExecute`: execute without asking |
+| `smartShift.planExecute` | `when`: `complex` or `never`. `planner`: who plans. `executor`: tier that executes. `autoExecute`: execute without asking. `explorer` (experimental): the planner delegates reading the files to a subagent |
+| `smartShift.subagentTier` | Tier whose model subagents use: `simple` (default), `medium`, `complex` or `inherit` (same model as the conversation) |
 | `smartShift.signals` | Limits that raise the conversation tier (`0` disables) |
 | `smartShift.developerInstructions` | Extra instructions for Codex in every new conversation. Default on Windows: wait longer for commands instead of polling every second (each poll resends the history). `""` disables |
 | `smartShift.thresholds` | Minimum score for each tier (`{ "medium": 2, "complex": 5 }`) |

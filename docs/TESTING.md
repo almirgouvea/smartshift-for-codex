@@ -20,9 +20,9 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 34 tests:
+`npm test` runs 44 tests:
 
-- **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names.
+- **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
 - **Codex discovery** (`src/test/codexLocator.test.ts`): configured path, PATH, official extension in portable VS Code, Codex missing.
 
@@ -80,6 +80,79 @@ The first command in the Windows sandbox took 25.8 s. In v0.2.2, Codex polled th
 | No folder open | ✅ asks to open the project folder |
 | First sign-in | ✅ "Sign in with ChatGPT" opens the browser |
 | English extension page and icon | ✅ checked in English VS Code with the 1.0.0 package |
+
+### 6. Subagents (2026-11-20, codex-cli 0.169)
+
+**Can SmartShift choose the subagent's model?** Yes, through `thread/start` → `config: { agents: { default_subagent_model, default_subagent_reasoning_effort } }`. In a test request, the main model was `gpt-6.1-sol` and the subagent ran on `gpt-6-luna` with `low` effort, according to the session log. The `spawn_agent` tool only takes a task name and a message, so asking for a model in the prompt doesn't work. In an ephemeral thread (`ephemeral: true`), creating the subagent failed.
+
+**What does delegating cost?** One 27-second command:
+
+| | Calls | Tokens |
+|---|---|---|
+| Main model (`gpt-6.1-sol`) | 3 (spawn, wait, answer) | 48k |
+| Subagent (`gpt-6-luna`) | 3 | 62k |
+| **Total** | 6 | **110k** |
+| Same request without a subagent | 2 | 32k |
+
+The subagent starts without cache and loads its own instructions and tools. That is why SmartShift doesn't make Codex delegate on its own.
+
+**Where do the tokens go?** Three real sessions from 2026-11-16 (103 calls, 3.7 million input tokens):
+
+| Part of the cost | Share |
+|---|---|
+| Fixed base (instructions and tools, about 16k tokens re-sent on every call) | 38% |
+| Instructions added during the conversation | 17% |
+| Output of file searches and reads | 13% |
+| Reasoning (estimate) | 13% |
+| Code written in edits | 10% |
+| "Is it done yet?" polls (before the fix) | 5% |
+| Test, build and install output | ~2% |
+
+81% to 93% of the input came from the cache. The only large output was in planning: the strong model read about 11k tokens of files, which stayed in the history for the next 40 calls. The experiment below tests delegating that reading to a subagent.
+
+**Manual check (✅ 2026-11-20, package 1.1.0):** the request stayed at the simple tier (`gpt-6-luna`). The panel showed `gpt-6-luna · 6 model calls · 100.4k tokens · 94% of input from cache · subagents: 3 calls, 51.6k tokens`, and the session log confirmed the subagent on `gpt-6-luna`/`low`. On the **same model** as the conversation, the subagent reused the cache (97% of its input). In the earlier test, with different models (`gpt-6.1-sol` → `gpt-6-luna`), it was 46%.
+
+Steps: in a new conversation, ask `use a subagent to run node -e "setTimeout(()=>console.log('ok'),20000)" and tell me the output`. Expected: "subagent working (gpt-6-luna)" appears, the panel stays busy until the final answer, the usage line ends with "· subagents: N calls, X tokens", and the SmartShift output log shows `subagents: gpt-6-luna (low)`. Also check:
+
+- **New conversation while the subagent works:** the old request stops, and the first request in the new conversation doesn't show "· subagents" from the old one.
+- **Your own `[agents]` settings:** with an `[agents]` section in `~/.codex/config.toml` (for example `max_threads = 2`), check whether it still applies in SmartShift conversations.
+- **Explorer in planning:** the subagent respects read-only mode (it doesn't change files).
+
+**Explorer experiment (2026-11-22, package 1.1.0).** The same request (`redesign the project architecture, migrate the existing code and write tests`, sent in Portuguese) on two identical copies of the RAG project, with `planExecute.explorer` off (A) and on (B). One run each.
+
+| | A: no explorer | B: with explorer |
+|---|---|---|
+| Planning (`gpt-6-astra`) | 5 calls · 100.7k · 24.9k uncached · read 11.1k of files | 8 calls · 138.5k · 6.8k uncached · read no files |
+| Explorer (`gpt-6-luna`) | — | 9 calls · 290.7k · 32.4k uncached |
+| Execution (`gpt-6.1-sol`) | 19 calls · 790k · 43.1k uncached · read 1.8k | 9 calls · 337.6k · 43.0k uncached · read 11.7k |
+| Total | 24 calls · 891k | 26 calls · 767k |
+| Result | layered architecture, 40 tests passing | layered architecture, 37 tests passing |
+
+What the experiment showed:
+
+- **It worked on the most expensive model.** `gpt-6-astra` stopped reading files, and its uncached input dropped from 24.9k to 6.8k tokens (−73%).
+- **The reading didn't go away, it moved.** The explorer spent 290.7k tokens on the light model. Since the plan didn't carry the file contents, the executor had to read 11.7k tokens of files, against 1.8k in A. The largest execution context was the same in both (about 48k).
+- **B's lower total doesn't come from the explorer.** It comes from the execution, which made 9 calls instead of 19. In A, the executor tried to run the evaluation with the real model and stopped after several minutes. That is run-to-run variation, and the execution's uncached input was the same (43k).
+- **Planning alone:** A spent 100.7k tokens (24.9k uncached) and B spent 429k (39.2k uncached), most of it on the light model. B is only cheaper if `gpt-6-astra` costs many times more per token than `gpt-6-luna`.
+
+**Decision:** the explorer stays experimental and off by default. It takes the reading off the most expensive model, but the total cost doesn't clearly drop, and the executor ends up re-reading the files. Worth measuring again on a much larger project, where reading weighs more.
+
+### 7. Codex-style layout (2026-11-22)
+
+In the manual check (item 8), in a very narrow sidebar the selectors shrank to just the arrow. **Fix:** the selectors got a minimum width, and when everything doesn't fit, Editor and the send button move to a second line. Checked with a render of the real HTML and CSS at 190, 300 and 420 px.
+
+Manual checklist (2026-11-22, package 1.1.0):
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | Enter / Shift+Enter / accent with dead key | Enter sends, Shift+Enter adds a new line, typing an accent doesn't send | ✅ accent doesn't send, Enter sends, Shift+Enter adds a new line |
+| 2 | Round button during a request | Turns into ■ and stops the request | ✅ "Request interrupted" |
+| 3 | Read-only, asking to create a file | The file is not created | ✅ the file was not created; Codex asked to leave read-only and stopped when denied |
+| 4 | Full access, then Cancel | Chip goes back to the previous mode, settings unchanged | ✅ chip went back to "Ask for approval" |
+| 5 | `approvalPolicy: never` with `workspace-write` in Settings | Chip shows "Custom" | ✅ showed "Custom" with `never` and went back to "Ask for approval" with `on-request` |
+| 6 | Editor off with code selected | The request doesn't show "Selection included" | ✅ off: nothing; on: "Selection included: rag.py:10-12" |
+| 7 | Request with a subagent | "subagent working (gpt-6-luna)" in the working line and "· subagents" in the usage line | ✅ "subagent working (gpt-6-luna)" and "· subagents: 1 calls, 20.4k tokens" |
+| 8 | Narrow sidebar | Selectors stay readable; if it doesn't fit, Editor and send move to a second line | ✅ after the fix (see above) |
 
 ## Problems found and fixed
 

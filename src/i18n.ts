@@ -64,6 +64,10 @@ const en = {
     "Read what you need and reply with a short, concrete numbered plan: files to change, steps and how to verify. " +
     "Another model will execute the plan next, so be specific.",
   "prompt.execute": "Execute the plan above. Follow the steps in order and verify the result at the end.",
+  "prompt.planExplorer":
+    "\nBefore planning, spawn exactly one subagent to read the files relevant to this request and return a concise summary: " +
+    "file paths, main functions and classes, dependencies and anything that constrains the change. " +
+    "Do not read files yourself, except to confirm one specific detail. Wait for the subagent, then write the plan from its summary.",
   "prompt.windows":
     "In this environment (Windows with sandbox), terminal commands take 5 to 30 seconds to finish. " +
     "When running commands, use a long wait time (yield_time_ms of 15000 or more in exec_command and wait) " +
@@ -124,6 +128,7 @@ const en = {
   "activity.mcpToolCall": "using a tool",
   "activity.webSearch": "searching the web",
   "activity.contextCompaction": "summarizing the history",
+  "activity.subagent": "subagent working ({model})",
   "activity.starting": "starting",
   "tool.exitCode": "exit code {code}",
   "tool.running": "running...",
@@ -137,6 +142,8 @@ const en = {
   "approval.allow": "Allow",
   "approval.allowSession": "Allow for this session",
   "approval.deny": "Deny",
+  "access.confirmFull": "Full access: Codex will be able to change any file and run commands without asking.",
+  "access.enable": "Enable",
   "approval.commandLabel": "Command: {v}",
   "approval.folderLabel": "Folder: {v}",
   "approval.reasonLabel": "Reason: {v}",
@@ -148,7 +155,15 @@ const en = {
   "ui.force": "Force {tier}",
   "ui.new": "New",
   "ui.newTitle": "New conversation",
-  "ui.placeholder": "Ask Codex something. Ctrl+Enter sends.",
+  "ui.placeholder": "Ask anything",
+  "ui.sendTitle": "Send (Enter) · new line: Shift+Enter",
+  "ui.accessTitle": "What Codex can do. Applies from the next request.",
+  "ui.access.readOnly": "Read-only",
+  "ui.access.ask": "Ask for approval",
+  "ui.access.full": "Full access",
+  "ui.access.custom": "Custom",
+  "ui.editor": "Editor",
+  "ui.editorTitle": "Send the code selected in the editor with the request",
   "ui.stop": "Interrupt",
   "ui.send": "Send",
   "ui.modeAuto": "Auto",
@@ -159,9 +174,14 @@ const en = {
   "ui.willUse": "Will use: {route}",
   "ui.working": "Codex working · {activity} · {time}",
   "ui.selection": "Selection included: {label}",
-  "ui.floor": "Conversation tier: {tier}",
+  "ui.floor": "Tier: {tier}",
   "ui.floorTip": "Goes up during the conversation; back to simple in a new conversation.",
-  "ui.usage": "{model} · {calls} model calls · {tokens} tokens · {pct}% of input from cache",
+  "ui.usage": "{model} · {calls} · {tokens} tokens · {pct}% of input from cache",
+  "ui.usageSubagents": " · subagents: {calls}, {tokens} tokens",
+  "ui.calls.one": "{n} model call",
+  "ui.calls.other": "{n} model calls",
+  "ui.subCalls.one": "{n} call",
+  "ui.subCalls.other": "{n} calls",
   "ui.runPlan": "Execute plan with {model} ({effort})",
   "ui.discard": "Discard",
   "ui.interrupted": "Request interrupted.",
@@ -229,6 +249,10 @@ const pt: Record<MessageKey, string> = {
     "Leia o que precisar e responda com um plano numerado, curto e concreto: arquivos a alterar, passos e como verificar. " +
     "O plano será executado em seguida por outro modelo, então seja específico.",
   "prompt.execute": "Execute o plano acima. Siga os passos na ordem e verifique o resultado no final.",
+  "prompt.planExplorer":
+    "\nAntes de planejar, crie exatamente um subagente para ler os arquivos relevantes para este pedido e devolver um resumo curto: " +
+    "caminhos dos arquivos, funções e classes principais, dependências e o que restringe a mudança. " +
+    "Não leia arquivos você mesmo, exceto para confirmar um detalhe pontual. Espere o subagente e escreva o plano a partir do resumo.",
   "prompt.windows":
     "Neste ambiente (Windows com sandbox), os comandos de terminal levam de 5 a 30 segundos para terminar. " +
     "Ao executar comandos, use um tempo de espera longo (yield_time_ms de 15000 ou mais em exec_command e em wait) " +
@@ -285,6 +309,7 @@ const pt: Record<MessageKey, string> = {
   "activity.mcpToolCall": "usando ferramenta",
   "activity.webSearch": "pesquisando na web",
   "activity.contextCompaction": "resumindo o histórico",
+  "activity.subagent": "subagente trabalhando ({model})",
   "activity.starting": "começando",
   "tool.exitCode": "código {code}",
   "tool.running": "executando...",
@@ -297,6 +322,8 @@ const pt: Record<MessageKey, string> = {
   "approval.allow": "Permitir",
   "approval.allowSession": "Permitir nesta sessão",
   "approval.deny": "Negar",
+  "access.confirmFull": "Acesso total: o Codex poderá alterar qualquer arquivo e rodar comandos sem perguntar.",
+  "access.enable": "Ativar",
   "approval.commandLabel": "Comando: {v}",
   "approval.folderLabel": "Pasta: {v}",
   "approval.reasonLabel": "Motivo: {v}",
@@ -307,7 +334,15 @@ const pt: Record<MessageKey, string> = {
   "ui.force": "Forçar {tier}",
   "ui.new": "Nova",
   "ui.newTitle": "Nova conversa",
-  "ui.placeholder": "Peça algo ao Codex. Ctrl+Enter envia.",
+  "ui.placeholder": "Peça qualquer coisa",
+  "ui.sendTitle": "Enviar (Enter) · nova linha: Shift+Enter",
+  "ui.accessTitle": "O que o Codex pode fazer. Vale a partir do próximo pedido.",
+  "ui.access.readOnly": "Só leitura",
+  "ui.access.ask": "Pedir aprovação",
+  "ui.access.full": "Acesso total",
+  "ui.access.custom": "Personalizado",
+  "ui.editor": "Editor",
+  "ui.editorTitle": "Enviar junto o trecho selecionado no editor",
   "ui.stop": "Interromper",
   "ui.send": "Enviar",
   "ui.modeAuto": "Auto",
@@ -318,9 +353,14 @@ const pt: Record<MessageKey, string> = {
   "ui.willUse": "Vai usar: {route}",
   "ui.working": "Codex trabalhando · {activity} · {time}",
   "ui.selection": "Seleção incluída: {label}",
-  "ui.floor": "Nível da conversa: {tier}",
+  "ui.floor": "Nível: {tier}",
   "ui.floorTip": "Sobe conforme a conversa; volta a simples numa conversa nova.",
-  "ui.usage": "{model} · {calls} chamadas ao modelo · {tokens} tokens · {pct}% da entrada veio do cache",
+  "ui.usage": "{model} · {calls} · {tokens} tokens · {pct}% da entrada veio do cache",
+  "ui.usageSubagents": " · subagentes: {calls}, {tokens} tokens",
+  "ui.calls.one": "{n} chamada ao modelo",
+  "ui.calls.other": "{n} chamadas ao modelo",
+  "ui.subCalls.one": "{n} chamada",
+  "ui.subCalls.other": "{n} chamadas",
   "ui.runPlan": "Executar plano com {model} ({effort})",
   "ui.discard": "Descartar",
   "ui.interrupted": "Pedido interrompido.",

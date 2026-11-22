@@ -9,8 +9,10 @@
   const preview = $("preview");
   const status = $("status");
   const sendBtn = /** @type {HTMLButtonElement} */ ($("send"));
-  const stopBtn = $("stop");
   const statusActions = $("status-actions");
+  const statusDot = $("status-dot");
+  const access = /** @type {HTMLSelectElement} */ ($("access"));
+  const editorBtn = $("editor");
 
   /** @type {Record<string, string>} */
   const strings = JSON.parse($("strings").textContent || "{}");
@@ -19,9 +21,15 @@
     return (strings[key] ?? key).replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m));
   }
   const tierLabel = (tier) => t("tier." + tier);
+  /** "1 chamada" / "2 chamadas": chaves <base>.one e <base>.other. */
+  const plural = (base, n) => t(base + (n === 1 ? ".one" : ".other"), { n });
 
   const saved = vscode.getState() || {};
   if (saved.override && [...override.options].some((o) => o.value === saved.override)) override.value = saved.override;
+  /** Envia o trecho selecionado no editor junto com o pedido (padrão: sim). */
+  let useSelection = saved.useSelection !== false;
+  editorBtn.setAttribute("aria-pressed", String(useSelection));
+  let busy = false;
 
   /** @type {Map<string, HTMLElement>} */
   const agentEls = new Map();
@@ -72,27 +80,35 @@
         preview.textContent = "";
         return;
       }
-      vscode.postMessage({ type: "preview", text: input.value, override: override.value });
+      vscode.postMessage({ type: "preview", text: input.value, override: override.value, useSelection });
     }, 250);
   }
 
   function send() {
     const text = input.value;
-    if (!text.trim() || sendBtn.disabled) return;
-    vscode.postMessage({ type: "send", text, override: override.value });
+    if (!text.trim() || busy) return;
+    vscode.postMessage({ type: "send", text, override: override.value, useSelection });
     input.value = "";
-    preview.textContent = "";
+    preview.replaceChildren();
   }
 
-  sendBtn.addEventListener("click", send);
-  stopBtn.addEventListener("click", () => vscode.postMessage({ type: "interrupt" }));
+  // O mesmo botão envia e, durante um pedido, interrompe.
+  sendBtn.addEventListener("click", () => (busy ? vscode.postMessage({ type: "interrupt" }) : send()));
   $("new").addEventListener("click", () => vscode.postMessage({ type: "newThread" }));
   input.addEventListener("input", requestPreview);
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    // Enter envia; Shift+Enter quebra a linha; durante a composição de IME (acentos), Enter não envia.
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       send();
     }
+  });
+  access.addEventListener("change", () => vscode.postMessage({ type: "setAccess", mode: access.value }));
+  editorBtn.addEventListener("click", () => {
+    useSelection = !useSelection;
+    editorBtn.setAttribute("aria-pressed", String(useSelection));
+    vscode.setState({ ...vscode.getState(), useSelection });
+    requestPreview();
   });
   override.addEventListener("change", () => {
     vscode.setState({ ...vscode.getState(), override: override.value });
@@ -102,9 +118,14 @@
   window.addEventListener("message", (event) => {
     const m = event.data;
     switch (m.type) {
-      case "status":
+      case "status": {
+        // Pronto: só a bolinha, com a mensagem no tooltip. Nos outros estados, a mensagem por extenso.
+        const ready = m.state === "ready";
+        statusDot.classList.toggle("hidden", !ready);
+        statusDot.title = ready ? m.message : "";
+        status.classList.toggle("hidden", ready);
         status.textContent = m.message;
-        status.className = "status " + m.state;
+        status.className = "status " + m.state + (ready ? " hidden" : "");
         statusActions.replaceChildren();
         for (const [i, a] of (m.actions || []).entries()) {
           const b = el("button", i === 0 ? "" : "secondary", a.label);
@@ -118,6 +139,13 @@
           status.appendChild(link);
         }
         break;
+      }
+      case "access": {
+        const custom = /** @type {HTMLOptionElement} */ (access.querySelector('option[value="custom"]'));
+        custom.hidden = m.mode !== "custom";
+        access.value = m.mode;
+        break;
+      }
       case "preview":
         // Avisos (troca de modelo = perda de cache, modelo indisponível) ficam visíveis, não só no tooltip.
         preview.replaceChildren(
@@ -127,8 +155,11 @@
         preview.title = routeDetails(m.route);
         break;
       case "busy":
-        sendBtn.disabled = m.busy;
-        stopBtn.classList.toggle("hidden", !m.busy);
+        busy = m.busy;
+        sendBtn.textContent = busy ? "■" : "↑";
+        sendBtn.title = busy ? t("ui.stop") : t("ui.sendTitle");
+        sendBtn.setAttribute("aria-label", busy ? t("ui.stop") : t("ui.send"));
+        sendBtn.classList.toggle("stop", busy);
         $("working").classList.toggle("hidden", !m.busy);
         clearInterval(workingTimer);
         if (m.busy) {
@@ -201,11 +232,18 @@
         const floor = $("floor");
         floor.textContent = t("ui.floor", { tier: tierLabel(m.tier) });
         floor.title = m.reasons.length ? m.reasons.join("\n") : t("ui.floorTip");
-        floor.className = "floor " + m.tier;
+        floor.className = "floor chip " + m.tier;
         break;
       }
       case "usage":
-        log.appendChild(el("div", "usage", t("ui.usage", { model: m.model, calls: m.calls, tokens: fmtTokens(m.total), pct: m.cachedPct })));
+        log.appendChild(
+          el(
+            "div",
+            "usage",
+            t("ui.usage", { model: m.model, calls: plural("ui.calls", m.calls), tokens: fmtTokens(m.total), pct: m.cachedPct }) +
+              (m.sub ? t("ui.usageSubagents", { calls: plural("ui.subCalls", m.sub.calls), tokens: fmtTokens(m.sub.total) }) : ""),
+          ),
+        );
         scroll();
         break;
       case "planReady": {

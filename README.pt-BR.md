@@ -24,8 +24,8 @@ Pergunta simples vai para um modelo leve. Tarefa grande vai para um modelo forte
 ## Como usar
 
 1. Clique no ícone do **SmartShift** na barra lateral.
-2. Escreva o pedido. Enquanto você digita, aparece **"Vai usar: …"** com o modelo que será usado e o motivo.
-3. Envie com **Ctrl+Enter**.
+2. Escreva o pedido. Enquanto você digita, aparece no topo da caixa **"Vai usar: …"**, com o modelo que será usado e o motivo.
+3. Envie com **Enter** (Shift+Enter quebra a linha).
 
 Depois de cada pedido aparecem o modelo usado, as chamadas ao modelo, os tokens gastos e quanto da entrada veio do cache.
 
@@ -62,14 +62,18 @@ Toda a decisão é local: regras sobre o texto do pedido e eventos que o Codex j
    - falhar ao aplicar alterações;
    - mexer em 8 ou mais arquivos. Ao executar um plano, isso não conta, porque o tamanho já estava previsto.
 5. **Modelos da sua conta.** O modelo configurado é conferido contra os modelos da sua conta. Se não existir, o SmartShift usa o padrão do Codex e avisa na prévia. Se o esforço não for suportado, usa o esforço padrão do modelo.
+6. **Subagentes.** Quando você pede ao Codex para usar um subagente ("use um subagente para rodar os testes"), ele roda no modelo do nível de `smartShift.subagentTier` (padrão: *simples*), e os tokens dele entram no uso do pedido. Subagentes começam sem cache, por isso o Codex não os cria sozinho: num teste medido, delegar um comando custou 110 mil tokens, contra 32 mil sem subagente. Eles compensam quando a tarefa gera muita saída que a conversa principal não precisa guardar.
 
 No painel:
 
-- O topo mostra o **nível da conversa**. Passe o mouse para ver por que ele subiu.
-- Avisos como **troca de modelo (perda de cache)** e **modelo indisponível** aparecem em amarelo na prévia.
-- O seletor permite **Automático**, **Planejar → executar** ou forçar um nível.
+- O topo mostra o **nível da conversa**. Passe o mouse para ver por que ele subiu. Uma bolinha verde indica que o SmartShift está pronto.
+- Avisos como **troca de modelo (perda de cache)** e **modelo indisponível** aparecem em amarelo no topo da caixa de texto.
+- A linha abaixo da caixa de texto funciona como a do Codex:
+  - **Acesso:** **Só leitura**, **Pedir aprovação** (padrão) ou **Acesso total**. O acesso total pede confirmação. A escolha vale a partir do próximo pedido. O planejamento é sempre só leitura.
+  - **Modo:** **Automático**, **Planejar → executar** ou forçar um nível.
+  - **Editor:** envia junto o trecho selecionado no editor. Clique para desligar.
+  - **Botão redondo:** envia. Durante um pedido, interrompe.
 - Um botão repete o último pedido **um nível acima**.
-- Se houver texto selecionado no editor, ele vai junto com o pedido.
 - Comandos e alterações de arquivo que precisem de aprovação abrem uma janela com **Permitir / Permitir nesta sessão / Negar**.
 
 ## Níveis padrão
@@ -104,7 +108,8 @@ Nas configurações, os níveis usam as chaves em inglês. Os nomes antigos (`si
 |---|---|
 | `smartShift.language` | Idioma do painel: `auto` (igual ao VS Code), `en` ou `pt-BR` |
 | `smartShift.tiers` | Modelo e esforço de cada nível |
-| `smartShift.planExecute` | `when`: `complex` ou `never`. `planner`: quem planeja. `executor`: nível que executa. `autoExecute`: executar sem confirmar |
+| `smartShift.planExecute` | `when`: `complex` ou `never`. `planner`: quem planeja. `executor`: nível que executa. `autoExecute`: executar sem confirmar. `explorer` (experimental): o planejador delega a leitura dos arquivos a um subagente |
+| `smartShift.subagentTier` | Nível cujo modelo os subagentes usam: `simple` (padrão), `medium`, `complex` ou `inherit` (o mesmo modelo da conversa) |
 | `smartShift.signals` | Limites que sobem o nível da conversa (`0` desliga) |
 | `smartShift.developerInstructions` | Instruções extras para o Codex em cada conversa nova. Padrão no Windows: esperar mais pelos comandos em vez de consultar a cada segundo (cada consulta reenvia o histórico). `""` desliga |
 | `smartShift.thresholds` | Pontos mínimos de cada nível (`{ "medium": 2, "complex": 5 }`) |

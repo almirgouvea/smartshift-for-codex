@@ -13,3 +13,4 @@ docs/**
 .gitattributes
 CONTRIBUTING*.md
 linkedin/**
+.superpowers/**

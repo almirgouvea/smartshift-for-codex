@@ -24,6 +24,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("smartShift.showLog", () => log.show()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("smartShift.codexPath")) panel.restart();
+      if (e.affectsConfiguration("smartShift.sandbox") || e.affectsConfiguration("smartShift.approvalPolicy")) panel.postAccess();
       if (e.affectsConfiguration("smartShift.language")) {
         applyLocale();
         panel.reload();
