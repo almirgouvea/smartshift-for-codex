@@ -3,6 +3,10 @@ import { AppServerClient, Json } from "./appServer";
 import { CodexNotFoundError, locateCodex } from "./codexLocator";
 import { dictionary, getLocale, t, tierLabel } from "./i18n";
 import {
+  AccessMode,
+  accessModeOf,
+  accessSettings,
+  turnSandboxPolicy,
   classify,
   combineUsage,
   decide,
@@ -149,14 +153,21 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     switch (m.type) {
       case "ready":
         this.postFloor();
+        this.postAccess();
         if (this.lastStatus) this.post(this.lastStatus);
         await this.ensureServer();
         break;
       case "preview":
-        this.post({ type: "preview", route: this.route(m.text ?? "", m.override as Override, this.selection()) });
+        this.post({
+          type: "preview",
+          route: this.route(m.text ?? "", m.override as Override, m.useSelection !== false ? this.selection() : undefined),
+        });
         break;
       case "send":
-        await this.send(String(m.text ?? ""), m.override as Override);
+        await this.send(String(m.text ?? ""), m.override as Override, undefined, m.useSelection !== false);
+        break;
+      case "setAccess":
+        await this.setAccess(m.mode as AccessMode);
         break;
       case "executePlan":
         await this.executePlan();
@@ -408,6 +419,36 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     };
   }
 
+  private accessMode(): AccessMode | "custom" {
+    const cfg = this.cfg();
+    return accessModeOf(cfg.get("sandbox", "workspace-write"), cfg.get("approvalPolicy", "on-request"));
+  }
+
+  /** Atualiza o chip de acesso (também chamado quando as configurações mudam fora do painel). */
+  postAccess(): void {
+    this.post({ type: "access", mode: this.accessMode() });
+  }
+
+  private async setAccess(mode: AccessMode): Promise<void> {
+    if (!["readOnly", "ask", "full"].includes(mode)) return;
+    if (mode === "full") {
+      const enable = t("access.enable");
+      const choice = await vscode.window.showWarningMessage(t("access.confirmFull"), { modal: true }, enable);
+      if (choice !== enable) {
+        this.postAccess(); // devolve o chip ao modo atual
+        return;
+      }
+    }
+    const s = accessSettings(mode);
+    const cfg = this.cfg();
+    await cfg.update("sandbox", s.sandbox, vscode.ConfigurationTarget.Global);
+    await cfg.update("approvalPolicy", s.approvalPolicy, vscode.ConfigurationTarget.Global);
+    this.postAccess();
+    if (mode === "ask" && this.client) {
+      void this.checkWindowsSandbox().catch((e) => this.log.appendLine(`windows sandbox: ${(e as Error).message}`));
+    }
+  }
+
   private signalConfig(): SignalConfig {
     const raw = this.cfg().get<Partial<SignalConfig>>("signals", {});
     return { failedCommands: raw.failedCommands ?? 2, filesChanged: raw.filesChanged ?? 8 };
@@ -506,7 +547,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     return this.thread;
   }
 
-  private async send(text: string, override: Override, forced?: TierName): Promise<void> {
+  private async send(text: string, override: Override, forced?: TierName, useSelection = true): Promise<void> {
     if (!text.trim()) return;
     if (this.turn) {
       void vscode.window.showInformationMessage(t("msg.busy"));
@@ -517,7 +558,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     if (this.models.length === 0) await this.refreshAccount();
     if (this.models.length === 0) return; // ainda sem login
 
-    const sel = forced ? undefined : this.selection();
+    const sel = forced || !useSelection ? undefined : this.selection();
     await this.ensureThread();
     const route = this.route(text, override, sel, forced);
     const input = text + (sel?.block ?? "");
@@ -567,8 +608,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         model,
         effort,
         // O sandbox passado aqui vale para os próximos turnos também, então é sempre explícito:
-        // só leitura ao planejar, o da conversa nos demais.
-        sandboxPolicy: kind === "plan" ? { type: "readOnly" } : thread.sandbox,
+        // só leitura ao planejar; nos demais, o do modo de acesso escolhido no painel.
+        sandboxPolicy: turnSandboxPolicy(this.accessMode(), thread.sandbox, kind === "plan"),
+        approvalPolicy: this.cfg().get("approvalPolicy", "on-request"),
       });
       if (this.turn) this.turn.id = res.turn?.id;
       thread.lastModel = model;
