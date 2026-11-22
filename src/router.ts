@@ -419,3 +419,37 @@ export function recordSubagentUsage(
   }
   children.set(id, total);
 }
+
+// ---------- Modos de acesso (como no Codex) ----------
+
+export type AccessMode = "readOnly" | "ask" | "full";
+
+const ACCESS: Record<AccessMode, { sandbox: string; approvalPolicy: string }> = {
+  readOnly: { sandbox: "read-only", approvalPolicy: "on-request" },
+  ask: { sandbox: "workspace-write", approvalPolicy: "on-request" },
+  full: { sandbox: "danger-full-access", approvalPolicy: "never" },
+};
+
+/** Modo correspondente às configurações; uma combinação fora da tabela é "custom". */
+export function accessModeOf(sandbox: string, approvalPolicy: string): AccessMode | "custom" {
+  const hit = (Object.keys(ACCESS) as AccessMode[]).find((m) => ACCESS[m].sandbox === sandbox && ACCESS[m].approvalPolicy === approvalPolicy);
+  return hit ?? "custom";
+}
+
+export function accessSettings(mode: AccessMode): { sandbox: string; approvalPolicy: string } {
+  return { ...ACCESS[mode] };
+}
+
+/**
+ * Sandbox de um turno. O que vai no `turn/start` continua valendo nos turnos seguintes,
+ * por isso todo turno manda o seu. O planejamento é sempre só leitura.
+ */
+export function turnSandboxPolicy(mode: AccessMode | "custom", threadSandbox: unknown, plan: boolean): unknown {
+  if (plan || mode === "readOnly") return { type: "readOnly" };
+  if (mode === "full") return { type: "dangerFullAccess" };
+  if (mode === "ask") {
+    const ws = (threadSandbox as { type?: string } | undefined)?.type === "workspaceWrite";
+    return ws ? threadSandbox : { type: "workspaceWrite" };
+  }
+  return threadSandbox;
+}

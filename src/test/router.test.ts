@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dictionary, MessageKey, setLocale, t } from "../i18n";
-import { classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, recordSubagentUsage, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
+import { accessModeOf, accessSettings, turnSandboxPolicy, classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, recordSubagentUsage, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
 
 const config: RouterConfig = {
   tiers: {
@@ -345,4 +345,31 @@ test("uso de subagente entre pedidos só atualiza a base, sem ir para o pedido s
   const turn2 = { childStart: new Map(children), childCalls: new Map<string, number>() };
   recordSubagentUsage(children, turn2, "c", t3);
   assert.deepEqual(usageDelta(turn2.childStart.get("c"), children.get("c"), turn2.childCalls.get("c") ?? 0), { total: 210, input: 200, cached: 200, calls: 1 });
+});
+
+// ---------- Modos de acesso ----------
+
+test("modos de acesso a partir das configurações", () => {
+  assert.equal(accessModeOf("read-only", "on-request"), "readOnly");
+  assert.equal(accessModeOf("workspace-write", "on-request"), "ask");
+  assert.equal(accessModeOf("danger-full-access", "never"), "full");
+  assert.equal(accessModeOf("workspace-write", "never"), "custom");
+  assert.equal(accessModeOf("read-only", "untrusted"), "custom");
+});
+
+test("accessSettings é o inverso de accessModeOf", () => {
+  for (const m of ["readOnly", "ask", "full"] as const) {
+    const s = accessSettings(m);
+    assert.equal(accessModeOf(s.sandbox, s.approvalPolicy), m);
+  }
+});
+
+test("sandbox de cada turno conforme o modo", () => {
+  const ws = { type: "workspaceWrite", writableRoots: ["C:/x"] };
+  assert.deepEqual(turnSandboxPolicy("readOnly", ws, false), { type: "readOnly" });
+  assert.deepEqual(turnSandboxPolicy("ask", ws, false), ws);
+  assert.deepEqual(turnSandboxPolicy("ask", { type: "readOnly" }, false), { type: "workspaceWrite" });
+  assert.deepEqual(turnSandboxPolicy("full", ws, false), { type: "dangerFullAccess" });
+  assert.deepEqual(turnSandboxPolicy("custom", ws, false), ws);
+  assert.deepEqual(turnSandboxPolicy("full", ws, true), { type: "readOnly" });
 });
