@@ -47,6 +47,7 @@ O painel do SmartShift usa um layout próprio: o seletor de modo e o botão "Nov
 | Acesso total | `danger-full-access` | `never` | `{ type: "dangerFullAccess" }` |
 
 - Uma combinação que não está na tabela aparece como **Personalizado** e não muda até o usuário escolher um modo.
+- **Ajuste após a revisão:** o `sandboxPolicy` de cada turno vem da configuração `smartShift.sandbox` atual, e não do modo. Assim uma combinação personalizada editada nas Configurações vale já no próximo pedido. No Windows sem o sandbox configurado, `workspace-write` continua só leitura, como o Codex decide, até a configuração do sandbox terminar.
 - A escolha vale a partir do próximo pedido. O `turn/start` passa `sandboxPolicy` e `approvalPolicy` a cada pedido. O turno de planejamento continua sempre só leitura.
 - A escolha é gravada nas configurações globais do usuário, e não nas da pasta, para não criar `.vscode/settings.json` no projeto dele.
 - **Acesso total pede confirmação** numa janela de aviso: "O Codex poderá alterar qualquer arquivo e rodar comandos sem perguntar." Se o usuário cancelar, o chip volta ao modo anterior.

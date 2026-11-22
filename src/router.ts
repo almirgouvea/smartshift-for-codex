@@ -441,13 +441,17 @@ export function accessSettings(mode: AccessMode): { sandbox: string; approvalPol
 }
 
 /**
- * Sandbox de um turno. O que vai no `turn/start` continua valendo nos turnos seguintes,
+ * Sandbox de um turno, a partir da configuração `smartShift.sandbox` atual (vale também para uma
+ * combinação personalizada). O que vai no `turn/start` continua valendo nos turnos seguintes,
  * por isso todo turno manda o seu. O planejamento é sempre só leitura.
+ * `canWrite` falso (Windows sem o sandbox configurado) mantém `workspace-write` em só leitura,
+ * como o próprio Codex decide nesse caso.
  */
-export function turnSandboxPolicy(mode: AccessMode | "custom", threadSandbox: unknown, plan: boolean): unknown {
-  if (plan || mode === "readOnly") return { type: "readOnly" };
-  if (mode === "full") return { type: "dangerFullAccess" };
-  if (mode === "ask") {
+export function turnSandboxPolicy(sandboxSetting: string, threadSandbox: unknown, plan: boolean, canWrite = true): unknown {
+  if (plan || sandboxSetting === "read-only") return { type: "readOnly" };
+  if (sandboxSetting === "danger-full-access") return { type: "dangerFullAccess" };
+  if (sandboxSetting === "workspace-write") {
+    if (!canWrite) return { type: "readOnly" };
     const ws = (threadSandbox as { type?: string } | undefined)?.type === "workspaceWrite";
     return ws ? threadSandbox : { type: "workspaceWrite" };
   }

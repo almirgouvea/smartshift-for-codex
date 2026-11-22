@@ -230,7 +230,7 @@
         const floor = $("floor");
         floor.textContent = t("ui.floor", { tier: tierLabel(m.tier) });
         floor.title = m.reasons.length ? m.reasons.join("\n") : t("ui.floorTip");
-        floor.className = "floor " + m.tier;
+        floor.className = "floor chip " + m.tier;
         break;
       }
       case "usage":

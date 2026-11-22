@@ -364,12 +364,24 @@ test("accessSettings é o inverso de accessModeOf", () => {
   }
 });
 
-test("sandbox de cada turno conforme o modo", () => {
+test("sandbox de cada turno vem da configuração sandbox", () => {
   const ws = { type: "workspaceWrite", writableRoots: ["C:/x"] };
-  assert.deepEqual(turnSandboxPolicy("readOnly", ws, false), { type: "readOnly" });
-  assert.deepEqual(turnSandboxPolicy("ask", ws, false), ws);
-  assert.deepEqual(turnSandboxPolicy("ask", { type: "readOnly" }, false), { type: "workspaceWrite" });
-  assert.deepEqual(turnSandboxPolicy("full", ws, false), { type: "dangerFullAccess" });
-  assert.deepEqual(turnSandboxPolicy("custom", ws, false), ws);
-  assert.deepEqual(turnSandboxPolicy("full", ws, true), { type: "readOnly" });
+  assert.deepEqual(turnSandboxPolicy("read-only", ws, false), { type: "readOnly" });
+  assert.deepEqual(turnSandboxPolicy("workspace-write", ws, false), ws);
+  assert.deepEqual(turnSandboxPolicy("workspace-write", { type: "readOnly" }, false), { type: "workspaceWrite" });
+  assert.deepEqual(turnSandboxPolicy("danger-full-access", ws, false), { type: "dangerFullAccess" });
+  assert.deepEqual(turnSandboxPolicy("danger-full-access", ws, true), { type: "readOnly" });
+  assert.deepEqual(turnSandboxPolicy("outro", ws, false), ws);
+});
+
+test("sem escrita liberada (Windows sem sandbox), pedir aprovação fica só leitura", () => {
+  const ro = { type: "readOnly" };
+  assert.deepEqual(turnSandboxPolicy("workspace-write", ro, false, false), { type: "readOnly" });
+  assert.deepEqual(turnSandboxPolicy("danger-full-access", ro, false, false), { type: "dangerFullAccess" });
+});
+
+test("combinação personalizada segue o sandbox atual das configurações", () => {
+  // Conversa começou em acesso total; nas configurações o sandbox virou só leitura com approval untrusted.
+  assert.equal(accessModeOf("read-only", "untrusted"), "custom");
+  assert.deepEqual(turnSandboxPolicy("read-only", { type: "dangerFullAccess" }, false), { type: "readOnly" });
 });

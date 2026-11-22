@@ -121,6 +121,16 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private lastStatus?: Json;
   /** Conversas abandonadas por "nova conversa" e os subagentes delas: os eventos delas são ignorados. */
   private readonly retired = new Set<string>();
+  /** Resultado de windowsSandbox/readiness (undefined = ainda não conferido ou fora do Windows). */
+  private windowsSandboxReady?: boolean;
+
+  /**
+   * Pode escrever na pasta? No Windows, só com o sandbox do Windows pronto, ou se o próprio Codex
+   * já liberou a escrita nesta conversa. Sem isso, "Pedir aprovação" fica só leitura, como o Codex decide.
+   */
+  private canWrite(thread: ThreadState): boolean {
+    return process.platform !== "win32" || this.windowsSandboxReady === true || (thread.sandbox as { type?: string } | undefined)?.type === "workspaceWrite";
+  }
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -290,6 +300,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     if (process.platform !== "win32" || this.cfg().get("sandbox", "workspace-write") !== "workspace-write") return;
     const res = await this.client!.request("windowsSandbox/readiness", {});
     this.log.appendLine(`windows sandbox: ${res.status}`);
+    this.windowsSandboxReady = res.status === "ready";
     if (res.status === "ready") return;
     const elevated = t("sandbox.elevated");
     const unelevated = t("sandbox.unelevated");
@@ -609,7 +620,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         effort,
         // O sandbox passado aqui vale para os próximos turnos também, então é sempre explícito:
         // só leitura ao planejar; nos demais, o do modo de acesso escolhido no painel.
-        sandboxPolicy: turnSandboxPolicy(this.accessMode(), thread.sandbox, kind === "plan"),
+        sandboxPolicy: turnSandboxPolicy(this.cfg().get("sandbox", "workspace-write"), thread.sandbox, kind === "plan", this.canWrite(thread)),
         approvalPolicy: this.cfg().get("approvalPolicy", "on-request"),
       });
       if (this.turn) this.turn.id = res.turn?.id;
@@ -713,6 +724,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         if (p.success) {
           // A conversa atual guardou a política só leitura; os próximos turnos passam a poder escrever.
           if (this.thread) this.thread.sandbox = { type: "workspaceWrite" };
+          this.windowsSandboxReady = true;
           void vscode.window.showInformationMessage(t("sandbox.done"));
           void this.refreshAccount().catch((e) => this.fail(e));
         } else {
