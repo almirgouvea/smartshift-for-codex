@@ -170,10 +170,10 @@ Roteiro manual (22/11/2026, pacote 1.2.0, depois das correções do teste manual
 |---|---|---|---|
 | 1 | Pedido: rode `python -c "import time; time.sleep(120); print('ok')"` | O pedido acaba com o comando rodando, aparece a faixa de espera, ~2 min depois a continuação chega sozinha e responde "ok" no mesmo modelo. Numa barra lateral estreita a faixa quebra a linha | ✅ o pedido terminou em 32 s com o comando rodando ("still running"); a espera foi registrada; quando o comando terminou, a continuação abriu sozinha no `gpt-6-luna` e respondeu "printed `ok`" em 1 chamada |
 | 2 | O mesmo pedido, **Cancelar** na faixa | Nada é aberto quando o comando termina | ⚠️ o pedido foi interrompido com ■ antes de terminar, e nada foi aberto; o botão **Cancelar** da faixa não chegou a ser usado |
-| 3 | O mesmo pedido, **Nova conversa** durante a espera | Nada é aberto | |
-| 4 | `backgroundCommands: notify` | Aviso com **Continuar**; o clique abre a continuação | |
-| 5 | Pedido com subagente ("use um subagente para rodar o comando acima") | `wait_agent` com 600000 e uma espera só no log do Codex; subagentes na linha de uso | |
-| 6 | Comando curto (`dir`) | Nenhuma faixa, nenhuma continuação | |
+| 3 | O mesmo pedido, **Nova conversa** durante a espera | Nada é aberto | ✅ **Nova conversa** interrompeu o pedido em 2 s e nada foi aberto na conversa antiga |
+| 4 | `backgroundCommands: notify` | Aviso com **Continuar**; o clique abre a continuação | não testado |
+| 5 | Pedido com subagente ("use um subagente para rodar o comando acima") | `wait_agent` com 600000 e uma espera só no log do Codex; subagentes na linha de uso | ✅ uma espera só (`wait_agent` de 1800000: o modelo pediu o máximo); o subagente esperou o comando inteiro e o principal respondeu "imprimiu `ok`" num pedido só |
+| 6 | Comando curto (`dir`) | Nenhuma faixa, nenhuma continuação | ✅ com `sleep(10)`: o modelo esperou, sem faixa nem continuação, 2 chamadas |
 
 ## Problemas encontrados e corrigidos
 
