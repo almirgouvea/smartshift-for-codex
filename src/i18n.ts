@@ -125,6 +125,10 @@ const en = {
   // Conversa
   "msg.busy": "Wait for the current request to finish or interrupt it.",
   "sys.executingPlan": "Executing the plan with {model} (effort {effort})",
+  "sys.backgroundDone": "Background command finished → continuing with {model}",
+  "note.backgroundNotify": "Background command finished: {commands}",
+  "note.autoLimit": "{n} automatic continuations in a row: the next one waits for you.",
+  "msg.taskDone": "SmartShift: task finished",
   "note.unknownError": "unknown error",
   "note.rerouted": "Codex switched {from} to {to} ({reason})",
   "note.escalated": "Next requests in this conversation use at least {tier}: {reasons}.",
@@ -313,6 +317,10 @@ const pt: Record<MessageKey, string> = {
 
   "msg.busy": "Aguarde o pedido atual terminar ou interrompa.",
   "sys.executingPlan": "Executando o plano com {model} (esforço {effort})",
+  "sys.backgroundDone": "Comando em segundo plano terminou → continuando com {model}",
+  "note.backgroundNotify": "Comando em segundo plano terminou: {commands}",
+  "note.autoLimit": "{n} continuações automáticas seguidas: a próxima espera você.",
+  "msg.taskDone": "SmartShift: tarefa concluída",
   "note.unknownError": "erro desconhecido",
   "note.rerouted": "O Codex trocou {from} por {to} ({reason})",
   "note.escalated": "Próximos pedidos desta conversa usam no mínimo {tier}: {reasons}.",
