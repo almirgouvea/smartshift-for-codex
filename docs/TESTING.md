@@ -118,7 +118,24 @@ Steps: in a new conversation, ask `use a subagent to run node -e "setTimeout(()=
 - **Your own `[agents]` settings:** with an `[agents]` section in `~/.codex/config.toml` (for example `max_threads = 2`), check whether it still applies in SmartShift conversations.
 - **Explorer in planning:** the subagent respects read-only mode (it doesn't change files).
 
-**Explorer experiment (to do):** the same complex request on the same project, with `planExecute.explorer` off and on, comparing calls, tokens, cache and the result. Results go here.
+**Explorer experiment (2026-11-22, package 1.1.0).** The same request (`redesign the project architecture, migrate the existing code and write tests`, sent in Portuguese) on two identical copies of the RAG project, with `planExecute.explorer` off (A) and on (B). One run each.
+
+| | A: no explorer | B: with explorer |
+|---|---|---|
+| Planning (`gpt-6-astra`) | 5 calls · 100.7k · 24.9k uncached · read 11.1k of files | 8 calls · 138.5k · 6.8k uncached · read no files |
+| Explorer (`gpt-6-luna`) | — | 9 calls · 290.7k · 32.4k uncached |
+| Execution (`gpt-6.1-sol`) | 19 calls · 790k · 43.1k uncached · read 1.8k | 9 calls · 337.6k · 43.0k uncached · read 11.7k |
+| Total | 24 calls · 891k | 26 calls · 767k |
+| Result | layered architecture, 40 tests passing | layered architecture, 37 tests passing |
+
+What the experiment showed:
+
+- **It worked on the most expensive model.** `gpt-6-astra` stopped reading files, and its uncached input dropped from 24.9k to 6.8k tokens (−73%).
+- **The reading didn't go away, it moved.** The explorer spent 290.7k tokens on the light model. Since the plan didn't carry the file contents, the executor had to read 11.7k tokens of files, against 1.8k in A. The largest execution context was the same in both (about 48k).
+- **B's lower total doesn't come from the explorer.** It comes from the execution, which made 9 calls instead of 19. In A, the executor tried to run the evaluation with the real model and stopped after several minutes. That is run-to-run variation, and the execution's uncached input was the same (43k).
+- **Planning alone:** A spent 100.7k tokens (24.9k uncached) and B spent 429k (39.2k uncached), most of it on the light model. B is only cheaper if `gpt-6-astra` costs many times more per token than `gpt-6-luna`.
+
+**Decision:** the explorer stays experimental and off by default. It takes the reading off the most expensive model, but the total cost doesn't clearly drop, and the executor ends up re-reading the files. Worth measuring again on a much larger project, where reading weighs more.
 
 ## Problems found and fixed
 

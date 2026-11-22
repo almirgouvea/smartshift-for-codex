@@ -65,6 +65,16 @@ Quando o Codex cria um subagente, ele herda o modelo da conversa. Numa conversa 
 
 **Textos.** Português e inglês em `i18n.ts`, `package.nls*.json`, README, CHANGELOG e `docs/TESTING*`.
 
+## Resultado do experimento (2026-11-22)
+
+O explorador cortou em 73% a entrada sem cache do `gpt-6-astra` (de 24,9 mil para 6,8 mil). Em troca:
+- gastou 290,7 mil tokens no `gpt-6-luna`;
+- o executor teve que reler os arquivos (11,7 mil contra 1,8 mil).
+
+No planejamento, o total passou de 100,7 mil para 429 mil tokens. A diferença no total geral (891 mil contra 767 mil) veio da variação da execução, não do explorador.
+
+**Decisão:** continua experimental e desligado por padrão. Os detalhes estão em `docs/TESTING.pt-BR.md`, seção 6.
+
 ## Fora do escopo
 
 - A delegação automática fora do planejamento (abordagem 3).

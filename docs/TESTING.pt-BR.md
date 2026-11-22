@@ -118,7 +118,24 @@ Roteiro: numa conversa nova, pedir `use um subagente para rodar node -e "setTime
 - **Suas configurações em `[agents]`:** com uma seção `[agents]` em `~/.codex/config.toml` (por exemplo `max_threads = 2`), ver se ela continua valendo nas conversas do SmartShift.
 - **Explorador no planejamento:** o subagente respeita o modo só leitura (não altera arquivos).
 
-**Experimento do explorador (a fazer):** o mesmo pedido complexo no mesmo projeto, com `planExecute.explorer` desligado e ligado, comparando chamadas, tokens, cache e resultado. Os resultados entram aqui.
+**Experimento do explorador (22/11/2026, pacote 1.1.0).** O mesmo pedido (`redesenhe a arquitetura do projeto, migre o código existente e crie testes`) em duas cópias idênticas do projeto RAG, com `planExecute.explorer` desligado (A) e ligado (B). Uma execução de cada.
+
+| | A: sem explorador | B: com explorador |
+|---|---|---|
+| Planejamento (`gpt-6-astra`) | 5 chamadas · 100,7 mil · 24,9 mil sem cache · leu 11,1 mil de arquivos | 8 chamadas · 138,5 mil · 6,8 mil sem cache · não leu arquivos |
+| Explorador (`gpt-6-luna`) | — | 9 chamadas · 290,7 mil · 32,4 mil sem cache |
+| Execução (`gpt-6.1-sol`) | 19 chamadas · 790 mil · 43,1 mil sem cache · leu 1,8 mil | 9 chamadas · 337,6 mil · 43,0 mil sem cache · leu 11,7 mil |
+| Total | 24 chamadas · 891 mil | 26 chamadas · 767 mil |
+| Resultado | arquitetura em camadas, 40 testes passando | arquitetura em camadas, 37 testes passando |
+
+O que o experimento mostrou:
+
+- **No modelo mais caro, funcionou.** O `gpt-6-astra` deixou de ler arquivos, e a entrada sem cache dele caiu de 24,9 mil para 6,8 mil tokens (−73%).
+- **A leitura não sumiu, mudou de lugar.** O explorador gastou 290,7 mil tokens no modelo leve. Como o plano não trazia o conteúdo dos arquivos, o executor precisou ler 11,7 mil tokens de arquivos, contra 1,8 mil em A. O maior contexto da execução ficou igual nas duas (cerca de 48 mil).
+- **O total menor de B não vem do explorador.** Ele vem da execução, que fez 9 chamadas em vez de 19. Em A, o executor tentou rodar a avaliação com o modelo real e parou depois de vários minutos. Isso é variação entre execuções, e a entrada sem cache da execução foi a mesma (43 mil).
+- **Só no planejamento:** A gastou 100,7 mil tokens (24,9 mil sem cache), e B gastou 429 mil (39,2 mil sem cache), a maior parte no modelo leve. B só sai mais barato se o preço do `gpt-6-astra` for muitas vezes maior que o do `gpt-6-luna`.
+
+**Decisão:** o explorador continua experimental e desligado por padrão. Ele tira a leitura do modelo mais caro, mas o custo total não cai de forma clara, e o executor passa a reler os arquivos. Vale medir de novo num projeto bem maior, onde a leitura pesa mais.
 
 ## Problemas encontrados e corrigidos
 
