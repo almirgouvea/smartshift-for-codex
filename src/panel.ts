@@ -862,23 +862,34 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 </head>
 <body>
   <header>
-    <select id="override" title="${esc(t("ui.overrideTitle"))}">
-      <option value="auto">${esc(t("ui.auto"))}</option>
-      <option value="plan">${esc(t("ui.plan"))}</option>${tiers}
-    </select>
-    <button id="new" class="secondary" title="${esc(t("ui.newTitle"))}">${esc(t("ui.new"))}</button>
+    <span id="floor" class="floor chip"></span>
+    <span class="spacer"></span>
+    <span id="status-dot" class="status-dot hidden" role="status"></span>
+    <button id="new" class="chip-btn" title="${esc(t("ui.newTitle"))}">＋ ${esc(t("ui.new"))}</button>
   </header>
-  <div id="floor" class="floor"></div>
   <div id="status" class="status"></div>
   <div id="status-actions" class="status-actions"></div>
   <main id="log"></main>
   <footer>
     <div id="working" class="working hidden"><span class="spinner"></span><span id="working-text"></span></div>
-    <div id="preview" class="preview"></div>
-    <textarea id="input" rows="4" placeholder="${esc(t("ui.placeholder"))}"></textarea>
-    <div class="actions">
-      <button id="stop" class="secondary hidden">${esc(t("ui.stop"))}</button>
-      <button id="send">${esc(t("ui.send"))}</button>
+    <div class="composer">
+      <div id="preview" class="preview"></div>
+      <textarea id="input" rows="3" placeholder="${esc(t("ui.placeholder"))}"></textarea>
+      <div class="controls">
+        <select id="access" class="chip" title="${esc(t("ui.accessTitle"))}">
+          <option value="readOnly">${esc(t("ui.access.readOnly"))}</option>
+          <option value="ask">${esc(t("ui.access.ask"))}</option>
+          <option value="full">${esc(t("ui.access.full"))}</option>
+          <option value="custom" disabled hidden>${esc(t("ui.access.custom"))}</option>
+        </select>
+        <select id="override" class="chip" title="${esc(t("ui.overrideTitle"))}">
+          <option value="auto">${esc(t("ui.auto"))}</option>
+          <option value="plan">${esc(t("ui.plan"))}</option>${tiers}
+        </select>
+        <span class="spacer"></span>
+        <button id="editor" class="chip-btn toggle" aria-pressed="true" title="${esc(t("ui.editorTitle"))}">◎ ${esc(t("ui.editor"))}</button>
+        <button id="send" class="round" title="${esc(t("ui.sendTitle"))}" aria-label="${esc(t("ui.send"))}">↑</button>
+      </div>
     </div>
   </footer>
   <script id="strings" type="application/json">${strings}</script>

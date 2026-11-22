@@ -17,13 +17,104 @@ footer {
   padding: 8px;
 }
 
-header select {
-  flex: 1;
+header {
+  align-items: center;
 }
 
 footer {
   flex-direction: column;
-  border-top: 1px solid var(--vscode-panel-border);
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* ---------- Caixa de texto no estilo do Codex ---------- */
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 8px 6px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 12px;
+  background: var(--vscode-input-background);
+}
+
+.composer:focus-within {
+  border-color: var(--vscode-focusBorder);
+}
+
+.composer textarea {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  resize: none;
+  outline: none;
+  min-height: 3.6em;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chip,
+.chip-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 0.85em;
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.15));
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+select.chip {
+  flex: 0 1 auto;
+}
+
+.chip-btn:hover,
+select.chip:hover {
+  background: var(--vscode-toolbar-activeBackground, rgba(128, 128, 128, 0.3));
+}
+
+.controls .chip-btn {
+  flex: none;
+}
+
+.chip-btn.toggle[aria-pressed="false"] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+button.round {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 26px;
+}
+
+button.round.stop {
+  font-size: 11px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vscode-testing-iconPassed, #3fb950);
+  cursor: help;
 }
 
 main {
@@ -85,12 +176,6 @@ button.link {
   padding-bottom: 8px;
 }
 
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
 .hidden {
   display: none !important;
 }
@@ -141,8 +226,11 @@ button.link {
 
 .preview {
   font-size: 0.85em;
-  color: var(--vscode-descriptionForeground);
-  min-height: 1.2em;
+  color: var(--vscode-textLink-foreground);
+}
+
+.preview:empty {
+  display: none;
 }
 
 .preview .warn {
@@ -217,8 +305,6 @@ pre {
 }
 
 .floor {
-  padding: 0 8px 6px;
-  font-size: 0.85em;
   color: var(--vscode-descriptionForeground);
   cursor: help;
 }
