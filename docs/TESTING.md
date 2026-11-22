@@ -169,9 +169,9 @@ Manual checklist (2026-11-22, package 1.2.0, after the fixes from the manual tes
 | # | Check | Expected | Result |
 |---|---|---|---|
 | 1 | Request: run `python -c "import time; time.sleep(120); print('ok')"` | The request ends with the command running, the waiting strip shows up, ~2 min later the continuation arrives on its own and answers "ok" on the same model. In a narrow sidebar the strip wraps | ✅ the request ended after 32 s with the command running ("still running"); the wait was registered; when the command finished, the continuation started on its own on `gpt-6-luna` and answered "printed `ok`" in 1 call |
-| 2 | Same request, **Cancel** on the strip | Nothing starts when the command finishes | ⚠️ the request was stopped with ■ before it ended, and nothing started; the strip's **Cancel** button wasn't used |
+| 2 | Same request, **Cancel** on the strip | Nothing starts when the command finishes | ✅ with the strip on screen, **Cancel**: the command finished about 1 min later and nothing started |
 | 3 | Same request, **New conversation** while waiting | Nothing starts | ✅ **New conversation** interrupted the request within 2 s and nothing started in the old conversation |
-| 4 | `backgroundCommands: notify` | A note with **Continue**; clicking it starts the continuation | not tested |
+| 4 | `backgroundCommands: notify` | A note with **Continue**; clicking it starts the continuation | ✅ the note showed up when the command finished (2 min after it started); clicking it started the continuation, which answered "printed `ok`" in 1 call, 16.5k tokens, 99% from cache |
 | 5 | Request with a subagent ("use a subagent to run the command above") | `wait_agent` with 600000 and a single wait in the Codex log; subagents in the usage line | ✅ a single wait (`wait_agent` of 1800000: the model asked for the maximum); the subagent waited for the whole command and the main agent answered "printed `ok`" in one request |
 | 6 | Short command (`dir`) | No strip, no continuation | ✅ with `sleep(10)`: the model waited, no strip or continuation, 2 calls |
 
