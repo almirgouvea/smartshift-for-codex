@@ -312,16 +312,18 @@
       }
       case "backgroundNotify": {
         const box = el("div", "note info", m.text);
-        const b = el("button", "", t("ui.continue"));
-        b.addEventListener("click", () => {
-          b.remove();
-          vscode.postMessage({ type: "continueBackground" });
-        });
+        if (m.details) box.appendChild(el("pre", "", m.details));
+        // O botão some quando a continuação começa (backgroundNotifyDone), não no clique: com um pedido em andamento, ele continua valendo.
+        const b = el("button", "notify-continue", t("ui.continue"));
+        b.addEventListener("click", () => vscode.postMessage({ type: "continueBackground" }));
         box.appendChild(b);
         log.appendChild(box);
         scroll();
         break;
       }
+      case "backgroundNotifyDone":
+        document.querySelectorAll(".notify-continue").forEach((b) => b.remove());
+        break;
       case "reset":
         waiting.classList.add("hidden");
         log.replaceChildren();

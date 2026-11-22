@@ -45,7 +45,26 @@ export function toBackgroundMode(value: unknown): BackgroundMode {
 export function composeInstructions(custom: string | null, platform: string, mode: BackgroundMode): string {
   const base = custom ?? (platform === "win32" ? defaultWindowsInstructions() : "");
   if (mode === "off") return base;
-  return base ? `${base}\n\n${t("prompt.background")}` : t("prompt.background");
+  const bg = t(mode === "notify" ? "prompt.backgroundNotify" : "prompt.background");
+  return base ? `${base}\n\n${bg}` : bg;
+}
+
+/**
+ * Comando para mostrar no painel: sem o invólucro com que o Codex roda os comandos
+ * (`powershell.exe -Command "..."` no Windows, `bash -lc '...'` no Linux e no macOS).
+ */
+export function displayCommand(command: string): string {
+  const m = /^(?:"[^"]*(?:powershell|pwsh)(?:\.exe)?"|\S*(?:powershell|pwsh)(?:\.exe)?)\s+(?:-\w+\s+)*?-Command\s+"([\s\S]*)"$/i.exec(command.trim());
+  if (m) return m[1].replace(/\\"/g, '"');
+  const sh = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/.exec(command.trim());
+  if (sh) return sh[2];
+  return command;
+}
+
+/** Fim da saída para o aviso do modo notify: as últimas linhas, com um limite de tamanho. */
+export function outputTail(output: string, maxLines: number, maxChars: number): string {
+  const tail = output.trimEnd().split(/\r?\n/).slice(-maxLines).join("\n");
+  return tail.length > maxChars ? "…" + tail.slice(-maxChars) : tail;
 }
 
 /** Comando iniciado pelo modelo (não um comando do usuário), que pode continuar depois do fim do pedido. */
@@ -133,9 +152,15 @@ export class BackgroundWaits {
   }
 }
 
-/** O que fazer quando comandos terminam. Depois de `limit` continuações seguidas sem a pessoa, só avisa. */
-export function nextAction(mode: BackgroundMode, autoInARow: number, limit = 5): "continue" | "notify" | "none" {
+/** Espera acima disso (um servidor deixado rodando que caiu, por exemplo) não continua sozinha. */
+const LONG_WAIT_MS = 30 * MINUTE;
+
+/**
+ * O que fazer quando comandos terminam. Depois de `limit` continuações seguidas sem a pessoa, ou quando
+ * o comando rodou por mais de 30 min, só avisa: provavelmente não é a tarefa que a pessoa deixou rodando.
+ */
+export function nextAction(mode: BackgroundMode, autoInARow: number, longestMs = 0, limit = 5): "continue" | "notify" | "none" {
   if (mode === "off") return "none";
-  if (mode === "notify") return "notify";
+  if (mode === "notify" || longestMs > LONG_WAIT_MS) return "notify";
   return autoInARow < limit ? "continue" : "notify";
 }

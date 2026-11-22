@@ -40,12 +40,15 @@ import {
   BackgroundWaits,
   composeInstructions,
   continuationPrompt,
+  displayCommand,
   FinishedCommand,
   isBackgroundCandidate,
   nextAction,
+  outputTail,
   shouldNotifyDone,
   shouldRegisterWaits,
   SignalKind,
+  BackgroundMode,
   subagentWaitConfig,
   threadConfig,
   toBackgroundMode,
@@ -91,6 +94,8 @@ interface ThreadState {
   children: Map<string, TokenTotals>;
   /** Comandos que seguiam rodando quando um pedido terminou: quando terminarem, a conversa é acordada. */
   waits: BackgroundWaits;
+  /** Modo dos comandos em segundo plano desta conversa: a instrução enviada ao modelo depende dele. */
+  backgroundMode: BackgroundMode;
 }
 
 /** continue: pedido aberto pela extensão quando um comando em segundo plano terminou. */
@@ -154,6 +159,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private flushTimer?: ReturnType<typeof setTimeout>;
   /** Continuações automáticas seguidas sem uma mensagem da pessoa. */
   private autoInARow = 0;
+  /** A nota do limite de continuações já apareceu nesta sequência. */
+  private limitNoted = false;
   /** Resultados avisados (modo notify) esperando o clique em Continuar. */
   private notified?: { done: FinishedCommand[]; origin: WaitOrigin };
 
@@ -360,7 +367,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   private async refreshAccount(): Promise<void> {
-    const client = this.client!;
+    // O Codex avisa "conta atualizada" logo ao conectar, antes de o cliente ser guardado; o ensureServer lê a conta em seguida.
+    const client = this.client;
+    if (!client) return;
     const acc = await client.request("account/read", {});
     if (!acc.account && acc.requiresOpenaiAuth) {
       this.post({
@@ -574,7 +583,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     const cfg = this.cfg();
     // null = automático (instrução contra consultas de 1 s no Windows); "" desliga. A de comandos em segundo plano é somada.
     const custom = cfg.get<string | null>("developerInstructions", null);
-    const developerInstructions = composeInstructions(custom, process.platform, toBackgroundMode(cfg.get("backgroundCommands", "continue")));
+    const backgroundMode = toBackgroundMode(cfg.get("backgroundCommands", "continue"));
+    const developerInstructions = composeInstructions(custom, process.platform, backgroundMode);
     // Subagentes rodam no modelo de um nível (padrão: simples). Só dá para definir ao abrir a conversa.
     const sub = subagentSetup(toSubagentChoice(cfg.get("subagentTier", "simple")), this.routerConfig().tiers, this.models);
     const wait = subagentWaitConfig(cfg.get("subagentWaitMinutes", 10));
@@ -603,6 +613,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       subagentModel: sub.model,
       children: new Map(),
       waits: new BackgroundWaits(),
+      backgroundMode,
     };
     this.log.appendLine(`thread started: ${this.thread.id} (sandbox ${res.sandbox?.type})`);
     this.log.appendLine(`subagents: ${sub.model ? `${sub.model} (${sub.effort})` : "inherit"}${sub.notes.length ? ` [${sub.notes.join("; ")}]` : ""}`);
@@ -648,6 +659,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
     this.lastPrompt = { text, tier: route.tier };
     this.autoInARow = 0;
+    this.limitNoted = false;
     this.pendingPlan = undefined;
     this.post({ type: "userMessage", text, route, selection: sel?.label });
     this.log.appendLine(
@@ -853,7 +865,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     this.postUsage(turn);
 
     // Comandos que seguem rodando depois de um pedido concluído viram esperas: quando terminarem, a conversa é acordada.
-    if (this.thread && turn.running.size && shouldRegisterWaits(turn.kind, status, toBackgroundMode(this.cfg().get("backgroundCommands", "continue")))) {
+    if (this.thread && turn.running.size && shouldRegisterWaits(turn.kind, status, this.thread.backgroundMode)) {
       const origin = { tier: turn.tier, model: turn.model, effort: turn.effort, signalKind: turn.signalKind };
       for (const [id, command] of turn.running) this.thread.waits.add(id, command, origin);
       this.log.appendLine(`background: waiting for ${[...turn.running.values()].join(" | ")}`);
@@ -898,7 +910,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   // ---------- Comandos em segundo plano ----------
 
   private postWaiting(): void {
-    this.post({ type: "waiting", commands: this.thread?.waits.pending() ?? [] });
+    this.post({ type: "waiting", commands: (this.thread?.waits.pending() ?? []).map(displayCommand) });
   }
 
   /** Um comando terminou. Se ele estava sendo esperado, junta com os que terminarem nos próximos 2 s. */
@@ -926,21 +938,27 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     const batch = this.finished.splice(0);
     const done = batch.map((b) => b.done);
     const origin = batch[batch.length - 1].origin;
-    const mode = toBackgroundMode(this.cfg().get("backgroundCommands", "continue"));
-    const action = nextAction(mode, this.autoInARow);
+    const mode = this.thread?.backgroundMode ?? "off";
+    const longest = Math.max(0, ...done.map((d) => d.durationMs ?? 0));
+    const action = nextAction(mode, this.autoInARow, longest);
     if (action === "continue") {
       this.autoInARow++;
       await this.continueWith(done, origin);
     } else if (action === "notify") {
       this.notified = { done: [...(this.notified?.done ?? []), ...done], origin };
-      const commands = this.notified.done.map((d) => `${d.command} (${d.exitCode ?? "?"})`).join(", ");
-      this.post({ type: "backgroundNotify", text: t("note.backgroundNotify", { commands }) });
-      if (mode === "continue") this.post({ type: "note", kind: "info", text: t("note.autoLimit", { n: this.autoInARow }) });
+      const commands = done.map((d) => `${displayCommand(d.command)} (${d.exitCode ?? "?"})`).join(", ");
+      const details = done.map((d) => outputTail(d.output, 8, 800)).filter(Boolean).join("\n\n");
+      this.post({ type: "backgroundNotify", text: t("note.backgroundNotify", { commands }), details });
+      if (mode === "continue" && this.autoInARow >= 5 && !this.limitNoted) {
+        this.limitNoted = true;
+        this.post({ type: "note", kind: "info", text: t("note.autoLimit", { n: this.autoInARow }) });
+      }
     }
   }
 
   private async continueWith(done: FinishedCommand[], origin: WaitOrigin): Promise<void> {
     if (!this.thread || !this.client) return;
+    this.post({ type: "backgroundNotifyDone" });
     this.post({ type: "systemMessage", text: t("sys.backgroundDone", { model: origin.model }) });
     await this.startTurn("continue", origin.tier, origin.model, origin.effort, continuationPrompt(done), false, origin.signalKind);
   }
@@ -949,8 +967,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     const n = this.notified;
     if (!n) return;
     if (this.turn) {
+      // O botão Continuar continua na tela; o resultado guardado não muda.
       void vscode.window.showInformationMessage(t("msg.busy"));
-      this.post({ type: "backgroundNotify", text: t("note.backgroundNotify", { commands: n.done.map((d) => d.command).join(", ") }) });
       return;
     }
     this.notified = undefined;
@@ -964,6 +982,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.flushTimer = undefined;
     this.notified = undefined;
+    this.post({ type: "backgroundNotifyDone" });
     this.postWaiting();
   }
 
@@ -997,9 +1016,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
           const failed = item.status === "failed" || (typeof item.exitCode === "number" && item.exitCode !== 0);
           if (stats && !waited) trackCommand(stats, failed);
           const out = String(item.aggregatedOutput ?? "").trimEnd();
-          this.post({ type: "tool", itemId: item.id, title: `$ ${item.command}`, detail: t("tool.exitCode", { code: item.exitCode ?? "?" }), body: out.slice(-2000), failed });
+          this.post({ type: "tool", itemId: item.id, title: `$ ${displayCommand(String(item.command ?? ""))}`, detail: t("tool.exitCode", { code: item.exitCode ?? "?" }), body: out.slice(-2000), failed });
         } else {
-          this.post({ type: "tool", itemId: item.id, title: `$ ${item.command}`, detail: t("tool.running") });
+          this.post({ type: "tool", itemId: item.id, title: `$ ${displayCommand(String(item.command ?? ""))}`, detail: t("tool.running") });
         }
         break;
       case "fileChange":

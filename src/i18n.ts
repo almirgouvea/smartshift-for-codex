@@ -79,6 +79,13 @@ const en = {
     "Do not do this for servers, file watchers or interactive commands. " +
     "This only applies to shell commands you started yourself, in the main agent. When you delegate to a subagent, wait for it (wait_agent) before ending your turn. " +
     "A subagent must always wait for its own commands to finish before ending its turn, because nothing wakes a subagent afterwards.",
+  "prompt.backgroundNotify":
+    "Background commands: for finite commands (builds, tests, scripts), wait for the first result as usual. " +
+    "If the command is still running after that and the rest of the task only depends on its result, do not poll it again: " +
+    "say that it is running and end your turn. SmartShift watches the command and, when it finishes, shows the result to the user, who decides whether you continue. " +
+    "Do not do this for servers, file watchers or interactive commands. " +
+    "This only applies to shell commands you started yourself, in the main agent. When you delegate to a subagent, wait for it (wait_agent) before ending your turn. " +
+    "A subagent must always wait for its own commands to finish before ending its turn, because nothing wakes a subagent afterwards.",
   "prompt.continuation": "The background command(s) you started have finished. Continue the task using these results.",
   "prompt.continuationItem": "\n\n$ {command}\nExit code: {exitCode} · Duration: {duration} s\nLast output:\n```\n{output}\n```",
   "prompt.selection": "Selected code ({label}):",
@@ -279,6 +286,13 @@ const pt: Record<MessageKey, string> = {
     "Comandos em segundo plano: para comandos finitos (builds, testes, scripts), espere o primeiro retorno normalmente. " +
     "Se depois disso o comando ainda estiver rodando e o resto da tarefa só depender do resultado, não consulte de novo: " +
     "diga que ele está rodando e encerre o pedido. O SmartShift acompanha o comando e abre um novo pedido com o código de saída e a saída quando ele terminar. " +
+    "Não faça isso com servidores, observadores de arquivos ou comandos interativos. " +
+    "Isso vale só para comandos de terminal que você mesmo iniciou, no agente principal. Quando delegar a um subagente, espere por ele (wait_agent) antes de encerrar o pedido. " +
+    "Um subagente sempre espera os seus próprios comandos terminarem antes de encerrar, porque nada acorda um subagente depois.",
+  "prompt.backgroundNotify":
+    "Comandos em segundo plano: para comandos finitos (builds, testes, scripts), espere o primeiro retorno normalmente. " +
+    "Se depois disso o comando ainda estiver rodando e o resto da tarefa só depender do resultado, não consulte de novo: " +
+    "diga que ele está rodando e encerre o pedido. O SmartShift acompanha o comando e, quando ele terminar, mostra o resultado à pessoa, que decide se você continua. " +
     "Não faça isso com servidores, observadores de arquivos ou comandos interativos. " +
     "Isso vale só para comandos de terminal que você mesmo iniciou, no agente principal. Quando delegar a um subagente, espere por ele (wait_agent) antes de encerrar o pedido. " +
     "Um subagente sempre espera os seus próprios comandos terminarem antes de encerrar, porque nada acorda um subagente depois.",

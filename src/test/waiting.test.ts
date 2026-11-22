@@ -5,8 +5,10 @@ import {
   BackgroundWaits,
   composeInstructions,
   continuationPrompt,
+  displayCommand,
   isBackgroundCandidate,
   nextAction,
+  outputTail,
   shouldNotifyDone,
   shouldRegisterWaits,
   subagentWaitConfig,
@@ -42,7 +44,6 @@ test("instruções: Windows automático mais comandos em segundo plano", () => {
   assert.ok(s.includes(t("prompt.windows")));
   assert.ok(s.includes(t("prompt.background")));
   assert.equal(composeInstructions(null, "linux", "continue"), t("prompt.background"));
-  assert.equal(composeInstructions(null, "linux", "notify"), t("prompt.background"));
 });
 
 test("instrução personalizada vazia desliga a do Windows, mas não a de segundo plano", () => {
@@ -130,4 +131,33 @@ test("aviso de tarefa concluída só quando concluiu de fato e o painel não est
   assert.equal(shouldNotifyDone("completed", 1, false), false);
   assert.equal(shouldNotifyDone("failed", 0, false), false);
   assert.equal(shouldNotifyDone("interrupted", 0, false), false);
+});
+
+test("comando exibido sem o invólucro do PowerShell ou do shell", () => {
+  assert.equal(
+    displayCommand(String.raw`"X:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -Command "python -c \"import time; print('ok')\""`),
+    `python -c "import time; print('ok')"`,
+  );
+  assert.equal(displayCommand(`powershell.exe -NoProfile -Command "npm test"`), "npm test");
+  assert.equal(displayCommand(String.raw`"C:\Program Files\PowerShell\7\pwsh.exe" -Command "dotnet test"`), "dotnet test");
+  assert.equal(displayCommand(`/bin/bash -lc 'npm run build'`), "npm run build");
+  assert.equal(displayCommand(`bash -lc "pytest -q"`), "pytest -q");
+  assert.equal(displayCommand("npm test"), "npm test");
+});
+
+test("modo notify instrui o modelo de que a pessoa decide continuar", () => {
+  assert.equal(composeInstructions(null, "linux", "notify"), t("prompt.backgroundNotify"));
+  assert.notEqual(t("prompt.backgroundNotify"), t("prompt.background"));
+});
+
+test("espera muito longa (servidor que caiu, por exemplo) só avisa", () => {
+  assert.equal(nextAction("continue", 0, 29 * 60_000), "continue");
+  assert.equal(nextAction("continue", 0, 31 * 60_000), "notify");
+  assert.equal(nextAction("off", 0, 31 * 60_000), "none");
+});
+
+test("fim da saída para o aviso: últimas linhas, com limite de tamanho", () => {
+  assert.equal(outputTail("a\nb\nc\n", 2, 100), "b\nc");
+  assert.equal(outputTail("", 5, 100), "");
+  assert.equal(outputTail("x".repeat(500), 5, 100), "…" + "x".repeat(100));
 });
