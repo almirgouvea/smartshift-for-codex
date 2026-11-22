@@ -43,6 +43,9 @@ import {
   FinishedCommand,
   isBackgroundCandidate,
   nextAction,
+  shouldNotifyDone,
+  shouldRegisterWaits,
+  SignalKind,
   subagentWaitConfig,
   threadConfig,
   toBackgroundMode,
@@ -109,6 +112,8 @@ interface TurnState {
   childCalls: Map<string, number>;
   /** Comandos deste pedido ainda rodando (id do item → comando). */
   running: Map<string, string>;
+  /** Sinais de subida: a continuação de uma execução de plano segue os da execução. */
+  signalKind: SignalKind;
 }
 
 interface PendingPlan {
@@ -294,6 +299,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     client.on("serverRequest", (id, method, params) => void this.onServerRequest(id, method, params));
     client.on("exit", () => {
       if (this.client === client) {
+        this.cancelWaits();
         this.client = undefined;
         this.thread = undefined;
         this.turn = undefined;
@@ -419,6 +425,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   restart(): void {
+    this.cancelWaits();
     this.client?.stop();
     this.client = undefined;
     this.thread = undefined;
@@ -637,13 +644,19 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   private async executePlan(): Promise<void> {
     const p = this.pendingPlan;
-    if (!p || this.turn) return;
+    if (!p) return;
+    if (this.turn) {
+      // Uma continuação pode ter começado depois que o botão apareceu: o plano continua disponível.
+      void vscode.window.showInformationMessage(t("msg.busy"));
+      this.post({ type: "planReady", model: p.model, effort: p.effort });
+      return;
+    }
     this.pendingPlan = undefined;
     this.post({ type: "systemMessage", text: t("sys.executingPlan", { model: p.model, effort: p.effort }) });
     await this.startTurn("execute", p.tier, p.model, p.effort, executePrompt(), false);
   }
 
-  private async startTurn(kind: TurnKind, tier: TierName, model: string, effort: string, text: string, forced: boolean): Promise<void> {
+  private async startTurn(kind: TurnKind, tier: TierName, model: string, effort: string, text: string, forced: boolean, signalKind?: SignalKind): Promise<void> {
     const thread = this.thread!;
     this.turn = {
       kind,
@@ -657,6 +670,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       childStart: new Map(thread.children),
       childCalls: new Map(),
       running: new Map(),
+      signalKind: signalKind ?? (kind === "execute" ? "execute" : "normal"),
     };
     this.post({ type: "busy", busy: true });
     try {
@@ -678,6 +692,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     } catch (e) {
       this.turn = undefined;
       this.post({ type: "busy", busy: false });
+      // Fins de comando que chegaram enquanto o pedido abria não podem ficar presos na fila.
+      if (this.finished.length) this.armFlush(2000);
       throw e;
     }
   }
@@ -799,8 +815,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     this.postUsage(turn);
 
     // Comandos que seguem rodando depois de um pedido concluído viram esperas: quando terminarem, a conversa é acordada.
-    if (status === "completed" && this.thread && turn.running.size && toBackgroundMode(this.cfg().get("backgroundCommands", "continue")) !== "off") {
-      for (const [id, command] of turn.running) this.thread.waits.add(id, command, { tier: turn.tier, model: turn.model, effort: turn.effort });
+    if (this.thread && turn.running.size && shouldRegisterWaits(turn.kind, status, toBackgroundMode(this.cfg().get("backgroundCommands", "continue")))) {
+      const origin = { tier: turn.tier, model: turn.model, effort: turn.effort, signalKind: turn.signalKind };
+      for (const [id, command] of turn.running) this.thread.waits.add(id, command, origin);
       this.log.appendLine(`background: waiting for ${[...turn.running.values()].join(" | ")}`);
       this.postWaiting();
     }
@@ -822,7 +839,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     }
 
     // Sinais gratuitos: sobe o nível da conversa para os próximos pedidos.
-    const signals = escalationSignals(turn.stats, signalsForTurn(this.signalConfig(), turn.kind === "continue" ? "normal" : turn.kind));
+    const signals = escalationSignals(turn.stats, signalsForTurn(this.signalConfig(), turn.kind === "continue" ? turn.signalKind : turn.kind));
     const up = nextTier(turn.tier);
     if (signals.length && up && this.raiseFloor(up, signals)) {
       this.post({ type: "note", kind: "info", text: t("note.escalated", { tier: tierLabel(up), reasons: signals.join("; ") }) });
@@ -831,7 +848,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     if (turn.kind === "continue") {
       // "Tentar no nível acima" repetiria o último pedido da pessoa, não a continuação.
       this.post({ type: "turnDone", status, error: turnInfo.error?.message, canEscalate: false });
-      if (!this.view?.visible) void vscode.window.showInformationMessage(t("msg.taskDone"));
+      if (shouldNotifyDone(status, this.thread?.waits.pending().length ?? 0, !!this.view?.visible)) {
+        void vscode.window.showInformationMessage(t("msg.taskDone"));
+      }
       return;
     }
     const next = this.lastPrompt && nextTier(this.lastPrompt.tier);
@@ -845,13 +864,14 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   /** Um comando terminou. Se ele estava sendo esperado, junta com os que terminarem nos próximos 2 s. */
-  private onBackgroundFinished(item: Json): void {
+  private onBackgroundFinished(item: Json): boolean {
     const r = this.thread?.waits.finish(item.id, item);
-    if (!r) return;
+    if (!r) return false;
     this.log.appendLine(`background: finished ${r.done.command} (exit ${r.done.exitCode ?? "?"})`);
     this.finished.push(r);
     this.postWaiting();
     if (!this.turn) this.armFlush(2000);
+    return true;
   }
 
   private armFlush(ms: number): void {
@@ -884,7 +904,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private async continueWith(done: FinishedCommand[], origin: WaitOrigin): Promise<void> {
     if (!this.thread || !this.client) return;
     this.post({ type: "systemMessage", text: t("sys.backgroundDone", { model: origin.model }) });
-    await this.startTurn("continue", origin.tier, origin.model, origin.effort, continuationPrompt(done), false);
+    await this.startTurn("continue", origin.tier, origin.model, origin.effort, continuationPrompt(done), false, origin.signalKind);
   }
 
   private async continueNotified(): Promise<void> {
@@ -934,9 +954,10 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         if (!done && isBackgroundCandidate(item)) this.turn?.running.set(item.id, String(item.command ?? ""));
         if (done) {
           this.turn?.running.delete(item.id);
-          this.onBackgroundFinished(item);
+          // Um comando esperado de um pedido anterior não conta nos sinais do pedido atual.
+          const waited = this.onBackgroundFinished(item);
           const failed = item.status === "failed" || (typeof item.exitCode === "number" && item.exitCode !== 0);
-          if (stats) trackCommand(stats, failed);
+          if (stats && !waited) trackCommand(stats, failed);
           const out = String(item.aggregatedOutput ?? "").trimEnd();
           this.post({ type: "tool", itemId: item.id, title: `$ ${item.command}`, detail: t("tool.exitCode", { code: item.exitCode ?? "?" }), body: out.slice(-2000), failed });
         } else {

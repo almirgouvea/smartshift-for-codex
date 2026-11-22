@@ -62,7 +62,7 @@ const en = {
   "prompt.plan":
     "\n\n---\nPlanning mode: do NOT change files and do not run commands that modify the project. " +
     "Read what you need and reply with a short, concrete numbered plan: files to change, steps and how to verify. " +
-    "Another model will execute the plan next, so be specific.",
+    "Another model will execute the plan next, so be specific. If you run a command, wait for it to finish before ending your turn.",
   "prompt.execute": "Execute the plan above. Follow the steps in order and verify the result at the end.",
   "prompt.planExplorer":
     "\nBefore planning, spawn exactly one subagent to read the files relevant to this request and return a concise summary: " +
@@ -263,7 +263,7 @@ const pt: Record<MessageKey, string> = {
   "prompt.plan":
     "\n\n---\nModo planejamento: NÃO altere arquivos e não execute comandos que modifiquem o projeto. " +
     "Leia o que precisar e responda com um plano numerado, curto e concreto: arquivos a alterar, passos e como verificar. " +
-    "O plano será executado em seguida por outro modelo, então seja específico.",
+    "O plano será executado em seguida por outro modelo, então seja específico. Se executar um comando, espere ele terminar antes de encerrar o pedido.",
   "prompt.execute": "Execute o plano acima. Siga os passos na ordem e verifique o resultado no final.",
   "prompt.planExplorer":
     "\nAntes de planejar, crie exatamente um subagente para ler os arquivos relevantes para este pedido e devolver um resumo curto: " +

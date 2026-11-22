@@ -82,6 +82,23 @@ export interface WaitOrigin {
   tier: TierName;
   model: string;
   effort: string;
+  /** Sinais de subida da continuação: os da execução de um plano (sem contar arquivos) ou os normais. */
+  signalKind: SignalKind;
+}
+
+export type SignalKind = "normal" | "execute";
+
+/**
+ * Comandos que seguem rodando só viram espera num pedido concluído e fora do planejamento:
+ * a continuação de um plano rodaria com escrita liberada antes de a pessoa aprovar o plano.
+ */
+export function shouldRegisterWaits(kind: string, status: string, mode: BackgroundMode): boolean {
+  return status === "completed" && kind !== "plan" && mode !== "off";
+}
+
+/** "Tarefa concluída" fora do painel: só quando a continuação concluiu e não ficou esperando outro comando. */
+export function shouldNotifyDone(status: string, pending: number, panelVisible: boolean): boolean {
+  return !panelVisible && status === "completed" && pending === 0;
 }
 
 /** Comandos que seguiam rodando quando o pedido terminou. Cada um termina (ou é cancelado) uma vez. */

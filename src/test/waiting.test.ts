@@ -7,6 +7,8 @@ import {
   continuationPrompt,
   isBackgroundCandidate,
   nextAction,
+  shouldNotifyDone,
+  shouldRegisterWaits,
   subagentWaitConfig,
   threadConfig,
   toBackgroundMode,
@@ -15,7 +17,7 @@ import {
 
 setLocale("pt");
 
-const origin: WaitOrigin = { tier: "complex", model: "gpt-6-astra", effort: "high" };
+const origin: WaitOrigin = { tier: "complex", model: "gpt-6-astra", effort: "high", signalKind: "execute" };
 
 test("prazo dos subagentes em milissegundos, com máximo de pelo menos 30 min", () => {
   assert.deepEqual(subagentWaitConfig(10), { min_wait_timeout_ms: 600000, default_wait_timeout_ms: 600000, max_wait_timeout_ms: 1800000 });
@@ -110,4 +112,22 @@ test("config da conversa junta subagentes e prazo, e some quando não há nada",
   assert.deepEqual(threadConfig(agents, undefined), { agents });
   assert.deepEqual(threadConfig(undefined, w), { features: { multi_agent_v2: w } });
   assert.deepEqual(threadConfig(agents, w), { agents, features: { multi_agent_v2: w } });
+});
+
+test("planejamento não deixa esperas: a continuação rodaria fora do modo só leitura", () => {
+  assert.equal(shouldRegisterWaits("plan", "completed", "continue"), false);
+  assert.equal(shouldRegisterWaits("normal", "completed", "continue"), true);
+  assert.equal(shouldRegisterWaits("execute", "completed", "notify"), true);
+  assert.equal(shouldRegisterWaits("continue", "completed", "continue"), true);
+  assert.equal(shouldRegisterWaits("normal", "interrupted", "continue"), false);
+  assert.equal(shouldRegisterWaits("normal", "failed", "continue"), false);
+  assert.equal(shouldRegisterWaits("normal", "completed", "off"), false);
+});
+
+test("aviso de tarefa concluída só quando concluiu de fato e o painel não está à vista", () => {
+  assert.equal(shouldNotifyDone("completed", 0, false), true);
+  assert.equal(shouldNotifyDone("completed", 0, true), false);
+  assert.equal(shouldNotifyDone("completed", 1, false), false);
+  assert.equal(shouldNotifyDone("failed", 0, false), false);
+  assert.equal(shouldNotifyDone("interrupted", 0, false), false);
 });
