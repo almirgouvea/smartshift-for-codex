@@ -6,6 +6,7 @@
 - Long commands: Codex is told to end the request while a build or test keeps running. SmartShift watches the command without the model and, when it finishes, continues the conversation on its own with the exit code and the end of the output (`smartShift.backgroundCommands`: `continue`, `notify` or `off`). A strip above the text box shows what is being waited for, with **Cancel**. At most 5 automatic continuations in a row.
 - Notification when an automatic continuation finishes and the panel isn't visible.
 - Commands show without the `powershell.exe -Command` / `bash -lc` wrapper in the panel. In `notify` mode the note shows the end of the output.
+- Panel polish: readable options in the access and mode lists; the access chip no longer flickers to "Custom", writes where the setting is defined (user or folder) and goes back to the real mode if saving fails; ■ works while a request is still opening; the cache share in the usage line is the main conversation's; screen readers skip decorative icons and read the status dot.
 - Fixed: an error in the log when the panel opened ("Cannot read properties of undefined"), a second send while Codex was still opening the first request, and **New conversation** while a request was starting.
 - Idea credit: [Tim-1e/codex-exec-completion-wake](https://github.com/Tim-1e/codex-exec-completion-wake).
 

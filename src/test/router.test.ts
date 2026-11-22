@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dictionary, MessageKey, setLocale, t } from "../i18n";
-import { accessModeOf, accessSettings, turnSandboxPolicy, classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, recordSubagentUsage, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
+import { accessModeOf, accessSettings, accessTarget, turnSandboxPolicy, classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, recordSubagentUsage, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
 
 const config: RouterConfig = {
   tiers: {
@@ -271,6 +271,19 @@ test("modelo inexistente para subagentes cai no padrão da conta", () => {
   assert.equal(s.notes.length, 1);
 });
 
+test("esforço que o modelo dos subagentes não suporta cai no padrão do modelo", () => {
+  const s = subagentSetup("simple", { ...config.tiers, simple: { model: "gpt-6-luna", effort: "xhigh" } }, accountModels);
+  assert.equal(s.config?.agents.default_subagent_reasoning_effort, "medium");
+  assert.equal(s.notes.length, 1);
+});
+
+test("o chip de acesso grava onde a configuração está definida", () => {
+  assert.equal(accessTarget({}), "global");
+  assert.equal(accessTarget({ globalValue: "read-only" }), "global");
+  assert.equal(accessTarget({ workspaceValue: "read-only" }), "workspace");
+  assert.equal(accessTarget({ globalValue: "x", workspaceValue: "y", workspaceFolderValue: "z" }), "workspaceFolder");
+});
+
 test("toSubagentChoice aceita inherit, nomes antigos e cai em simple", () => {
   assert.equal(toSubagentChoice("inherit"), "inherit");
   assert.equal(toSubagentChoice("complexa"), "complex");
@@ -290,7 +303,8 @@ test("usageDelta conta só o gasto desde o início do pedido", () => {
 test("combineUsage soma subagentes e separa a parte deles", () => {
   const main = { total: 48000, input: 47900, cached: 44000, calls: 3 };
   const sub = { total: 62000, input: 61800, cached: 28700, calls: 3 };
-  assert.deepEqual(combineUsage(main, [sub]), { total: 110000, calls: 6, cachedPct: 66, sub: { total: 62000, calls: 3 } });
+  // O cache mostrado é o da conversa principal: o subagente começa sem cache e ficaria misturado.
+  assert.deepEqual(combineUsage(main, [sub]), { total: 110000, calls: 6, cachedPct: 92, sub: { total: 62000, calls: 3 } });
   assert.deepEqual(combineUsage(main, []), { total: 48000, calls: 3, cachedPct: 92 });
   assert.equal(combineUsage({ total: 0, input: 0, cached: 0, calls: 0 }, []).cachedPct, 0);
 });

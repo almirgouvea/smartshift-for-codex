@@ -6,6 +6,7 @@ import {
   AccessMode,
   accessModeOf,
   accessSettings,
+  accessTarget,
   turnSandboxPolicy,
   classify,
   combineUsage,
@@ -119,6 +120,8 @@ interface TurnState {
   running: Map<string, string>;
   /** Sinais de subida: a continuação de uma execução de plano segue os da execução. */
   signalKind: SignalKind;
+  /** ■ apertado antes de o Codex devolver o id do pedido: interrompe assim que ele chegar. */
+  interruptRequested?: boolean;
 }
 
 interface PendingPlan {
@@ -161,6 +164,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private autoInARow = 0;
   /** A nota do limite de continuações já apareceu nesta sequência. */
   private limitNoted = false;
+  /** O chip de acesso está gravando as duas configurações. */
+  private updatingAccess = false;
   /** Resultados avisados (modo notify) esperando o clique em Continuar. */
   private notified?: { done: FinishedCommand[]; origin: WaitOrigin };
 
@@ -488,6 +493,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   /** Atualiza o chip de acesso (também chamado quando as configurações mudam fora do painel). */
   postAccess(): void {
+    if (this.updatingAccess) return;
     this.post({ type: "access", mode: this.accessMode() });
   }
 
@@ -502,10 +508,24 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       }
     }
     const s = accessSettings(mode);
-    const cfg = this.cfg();
-    await cfg.update("sandbox", s.sandbox, vscode.ConfigurationTarget.Global);
-    await cfg.update("approvalPolicy", s.approvalPolicy, vscode.ConfigurationTarget.Global);
-    this.postAccess();
+    // Entre as duas gravações o par fica "personalizado" por um instante: o chip só é atualizado no fim.
+    this.updatingAccess = true;
+    try {
+      for (const [key, value] of [["sandbox", s.sandbox], ["approvalPolicy", s.approvalPolicy]] as const) {
+        const where = accessTarget(this.cfg().inspect(key));
+        const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+        const cfg = where === "workspaceFolder" ? vscode.workspace.getConfiguration("smartShift", folder) : this.cfg();
+        const target =
+          where === "workspaceFolder" ? vscode.ConfigurationTarget.WorkspaceFolder : where === "workspace" ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+        await cfg.update(key, value, target);
+      }
+    } catch (e) {
+      void vscode.window.showErrorMessage((e as Error).message);
+    } finally {
+      // Também quando a gravação falha: o chip volta ao que está valendo de fato.
+      this.updatingAccess = false;
+      this.postAccess();
+    }
     if (mode === "ask" && this.client) {
       void this.checkWindowsSandbox().catch((e) => this.log.appendLine(`windows sandbox: ${(e as Error).message}`));
     }
@@ -723,6 +743,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         return;
       }
       if (this.turn) this.turn.id = res.turn?.id;
+      if (this.turn?.interruptRequested && this.turn.id) {
+        void this.client?.request("turn/interrupt", { threadId: thread.id, turnId: this.turn.id }).catch((e) => this.log.appendLine(`interrupt: ${(e as Error).message}`));
+      }
       thread.lastModel = model;
       // O modelo (e o cache dele) muda quando o pedido começa, então o nível da conversa sobe já aqui.
       // O planejador não conta: quem segue a conversa é o executor.
@@ -750,6 +773,12 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       this.generation++;
       this.sending = false;
       this.post({ type: "busy", busy: false });
+      return;
+    }
+    if (this.turn && !this.turn.id) {
+      // O Codex ainda não devolveu o id do pedido: interrompe assim que ele chegar (startTurn).
+      this.turn.interruptRequested = true;
+      this.cancelWaits();
       return;
     }
     if (!this.client || !this.thread || !this.turn?.id) return;
@@ -1093,7 +1122,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     <span id="floor" class="floor chip"></span>
     <span class="spacer"></span>
     <span id="status-dot" class="status-dot hidden" role="status"></span>
-    <button id="new" class="chip-btn" title="${esc(t("ui.newTitle"))}">＋ ${esc(t("ui.new"))}</button>
+    <button id="new" class="chip-btn" title="${esc(t("ui.newTitle"))}"><span aria-hidden="true">＋</span> ${esc(t("ui.new"))}</button>
   </header>
   <div id="status" class="status"></div>
   <div id="status-actions" class="status-actions"></div>
@@ -1119,7 +1148,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
           <option value="plan">${esc(t("ui.plan"))}</option>${tiers}
         </select>
         <span class="end">
-          <button id="editor" class="chip-btn toggle" aria-pressed="true" title="${esc(t("ui.editorTitle"))}">◎ ${esc(t("ui.editor"))}</button>
+          <button id="editor" class="chip-btn toggle" aria-pressed="true" title="${esc(t("ui.editorTitle"))}"><span aria-hidden="true">◎</span> ${esc(t("ui.editor"))}</button>
           <button id="send" class="round" title="${esc(t("ui.sendTitle"))}" aria-label="${esc(t("ui.send"))}">↑</button>
         </span>
       </div>

@@ -126,6 +126,8 @@
         const ready = m.state === "ready";
         statusDot.classList.toggle("hidden", !ready);
         statusDot.title = ready ? m.message : "";
+        // Leitores de tela não leem o title de um elemento sem texto.
+        statusDot.setAttribute("aria-label", ready ? m.message : "");
         status.classList.toggle("hidden", ready);
         status.textContent = m.message;
         status.className = "status " + m.state + (ready ? " hidden" : "");

@@ -94,6 +94,12 @@ select.chip {
   flex: 0 1 auto;
 }
 
+/* A lista aberta herdava o fundo translúcido do chip e as opções ficavam ilegíveis. */
+select.chip option {
+  color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+  background-color: var(--vscode-dropdown-background, var(--vscode-editor-background));
+}
+
 .chip-btn:hover,
 select.chip:hover {
   background: var(--vscode-toolbar-activeBackground, rgba(128, 128, 128, 0.3));
@@ -349,7 +355,8 @@ pre {
   overflow-wrap: anywhere;
 }
 
-.floor {
+.floor,
+.floor.chip {
   color: var(--vscode-descriptionForeground);
   cursor: help;
 }

@@ -26,5 +26,5 @@
   "cfg.backgroundCommands.continue": "When the command finishes, start a new request with its result automatically (default)",
   "cfg.backgroundCommands.notify": "When the command finishes, show its result with a Continue button",
   "cfg.backgroundCommands.off": "Off: Codex waits for commands the usual way",
-  "cfg.planExecute.explorer": "**Experimental.** The planner delegates reading the project files to one subagent (see `smartShift.subagentTier`) and plans from its summary."
+  "cfg.planExecute.explorer": "**Experimental.** The planner delegates reading the project files to one subagent (see `smartShift.subagentTier`) and plans from its summary. With `subagentTier: inherit`, the explorer runs on the planner's model."
 }
