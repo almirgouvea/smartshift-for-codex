@@ -56,9 +56,22 @@ footer {
 
 .controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+/* Abaixo disso, o texto do seletor some; em barras muito estreitas, Editor e enviar descem para outra linha. */
+.controls select.chip {
+  min-width: 6.5em;
+}
+
+.controls .end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }
 
 .chip,

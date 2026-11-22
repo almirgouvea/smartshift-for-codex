@@ -139,20 +139,20 @@ What the experiment showed:
 
 ### 7. Codex-style layout (2026-11-22)
 
-A static render of the real HTML and CSS at 300 and 420 px confirmed the control row fits without wrapping. At 300 px the access and mode selectors shorten with "…", and the **Editor** button stays whole.
+In the manual check (item 8), in a very narrow sidebar the selectors shrank to just the arrow. **Fix:** the selectors got a minimum width, and when everything doesn't fit, Editor and the send button move to a second line. Checked with a render of the real HTML and CSS at 190, 300 and 420 px.
 
-Manual checklist (F5, `test-workspace`):
+Manual checklist (2026-11-22, package 1.1.0):
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| 1 | Enter / Shift+Enter / accent with dead key | Enter sends, Shift+Enter adds a new line, typing an accent doesn't send | to do |
-| 2 | Round button during a request | Turns into ■ and stops the request | to do |
-| 3 | Read-only, asking to create a file | The file is not created | to do |
-| 4 | Full access, then Cancel | Chip goes back to the previous mode, settings unchanged | to do |
+| 1 | Enter / Shift+Enter / accent with dead key | Enter sends, Shift+Enter adds a new line, typing an accent doesn't send | ✅ accent doesn't send, Enter sends, Shift+Enter adds a new line |
+| 2 | Round button during a request | Turns into ■ and stops the request | ✅ "Request interrupted" |
+| 3 | Read-only, asking to create a file | The file is not created | ✅ the file was not created; Codex asked to leave read-only and stopped when denied |
+| 4 | Full access, then Cancel | Chip goes back to the previous mode, settings unchanged | ✅ chip went back to "Ask for approval" |
 | 5 | `approvalPolicy: never` with `workspace-write` in Settings | Chip shows "Custom" | to do |
-| 6 | Editor off with code selected | The request doesn't show "Selection included" | to do |
-| 7 | Request with a subagent | "subagent working (gpt-6-luna)" in the working line and "· subagents" in the usage line | to do |
-| 8 | Sidebar at about 300 px | The control row fits on one line | to do |
+| 6 | Editor off with code selected | The request doesn't show "Selection included" | ✅ off: nothing; on: "Selection included: rag.py:10-12" |
+| 7 | Request with a subagent | "subagent working (gpt-6-luna)" in the working line and "· subagents" in the usage line | ✅ "subagent working (gpt-6-luna)" and "· subagents: 1 calls, 20.4k tokens" |
+| 8 | Narrow sidebar | Selectors stay readable; if it doesn't fit, Editor and send move to a second line | ✅ after the fix (see above) |
 
 ## Problems found and fixed
 

@@ -139,20 +139,20 @@ O que o experimento mostrou:
 
 ### 7. Layout no estilo do Codex (22/11/2026)
 
-Uma renderização estática do HTML e do CSS reais, com 300 e 420 px de largura, confirmou que a linha de controles cabe sem quebrar. Com 300 px, os seletores de acesso e de modo encurtam com "…", e o botão **Editor** aparece inteiro.
+No teste manual (item 8), numa barra bem estreita, os seletores encolheram até mostrar só a seta. **Ajuste:** os seletores ganharam largura mínima e, quando não cabe tudo, o Editor e o botão de enviar descem para outra linha. Conferido numa renderização do HTML e do CSS reais com 190, 300 e 420 px.
 
-Roteiro manual (F5, `test-workspace`):
+Roteiro manual (22/11/2026, pacote 1.1.0):
 
 | # | Teste | Esperado | Resultado |
 |---|---|---|---|
-| 1 | Enter, Shift+Enter e acento com tecla morta | Enter envia, Shift+Enter quebra a linha, digitar um acento não envia | a fazer |
-| 2 | Botão redondo durante um pedido | Vira ■ e interrompe | a fazer |
-| 3 | Só leitura, pedindo para criar um arquivo | O arquivo não é criado | a fazer |
-| 4 | Acesso total e depois Cancelar | O chip volta ao modo anterior, e as configurações não mudam | a fazer |
+| 1 | Enter, Shift+Enter e acento com tecla morta | Enter envia, Shift+Enter quebra a linha, digitar um acento não envia | ✅ acento não envia, Enter envia, Shift+Enter quebra a linha |
+| 2 | Botão redondo durante um pedido | Vira ■ e interrompe | ✅ "Pedido interrompido" |
+| 3 | Só leitura, pedindo para criar um arquivo | O arquivo não é criado | ✅ o arquivo não foi criado; o Codex pediu permissão para sair do só leitura e parou quando foi negada |
+| 4 | Acesso total e depois Cancelar | O chip volta ao modo anterior, e as configurações não mudam | ✅ o chip voltou para "Pedir aprovação" |
 | 5 | `approvalPolicy: never` com `workspace-write` nas Configurações | O chip mostra "Personalizado" | a fazer |
-| 6 | Editor desligado com um trecho selecionado | O pedido não mostra "Seleção incluída" | a fazer |
-| 7 | Pedido com subagente | "subagente trabalhando (gpt-6-luna)" na linha de trabalho e "· subagentes" na linha de uso | a fazer |
-| 8 | Barra lateral com cerca de 300 px | A linha de controles cabe numa linha só | a fazer |
+| 6 | Editor desligado com um trecho selecionado | O pedido não mostra "Seleção incluída" | ✅ desligado: nada; ligado: "Seleção incluída: rag.py:10-12" |
+| 7 | Pedido com subagente | "subagente trabalhando (gpt-6-luna)" na linha de trabalho e "· subagentes" na linha de uso | ✅ "subagente trabalhando (gpt-6-luna)" e "· subagentes: 1 chamadas, 20,4 mil tokens" |
+| 8 | Barra lateral estreita | Os seletores continuam legíveis; se não couber, Editor e enviar descem para outra linha | ✅ depois do ajuste (ver abaixo) |
 
 ## Problemas encontrados e corrigidos
 

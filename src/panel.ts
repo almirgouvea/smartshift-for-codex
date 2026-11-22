@@ -898,9 +898,10 @@ export class RouterPanel implements vscode.WebviewViewProvider {
           <option value="auto">${esc(t("ui.auto"))}</option>
           <option value="plan">${esc(t("ui.plan"))}</option>${tiers}
         </select>
-        <span class="spacer"></span>
-        <button id="editor" class="chip-btn toggle" aria-pressed="true" title="${esc(t("ui.editorTitle"))}">◎ ${esc(t("ui.editor"))}</button>
-        <button id="send" class="round" title="${esc(t("ui.sendTitle"))}" aria-label="${esc(t("ui.send"))}">↑</button>
+        <span class="end">
+          <button id="editor" class="chip-btn toggle" aria-pressed="true" title="${esc(t("ui.editorTitle"))}">◎ ${esc(t("ui.editor"))}</button>
+          <button id="send" class="round" title="${esc(t("ui.sendTitle"))}" aria-label="${esc(t("ui.send"))}">↑</button>
+        </span>
       </div>
     </div>
   </footer>
