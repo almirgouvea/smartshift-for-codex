@@ -13,6 +13,8 @@
   const statusDot = $("status-dot");
   const access = /** @type {HTMLSelectElement} */ ($("access"));
   const editorBtn = $("editor");
+  const waiting = $("waiting");
+  const waitingText = $("waiting-text");
 
   /** @type {Record<string, string>} */
   const strings = JSON.parse($("strings").textContent || "{}");
@@ -103,6 +105,7 @@
       send();
     }
   });
+  $("cancel-wait").addEventListener("click", () => vscode.postMessage({ type: "cancelWaits" }));
   access.addEventListener("change", () => vscode.postMessage({ type: "setAccess", mode: access.value }));
   editorBtn.addEventListener("click", () => {
     useSelection = !useSelection;
@@ -288,7 +291,34 @@
         scroll();
         break;
       }
+      case "waiting": {
+        /** @type {string[]} */
+        const commands = m.commands || [];
+        waiting.classList.toggle("hidden", commands.length === 0);
+        if (commands.length === 1) {
+          const c = commands[0];
+          waitingText.textContent = "⏳ " + t("ui.waiting.one", { command: c.length > 60 ? c.slice(0, 60) + "…" : c });
+          waitingText.title = c;
+        } else if (commands.length > 1) {
+          waitingText.textContent = "⏳ " + t("ui.waiting.other", { n: commands.length });
+          waitingText.title = commands.join("\n");
+        }
+        break;
+      }
+      case "backgroundNotify": {
+        const box = el("div", "note info", m.text);
+        const b = el("button", "", t("ui.continue"));
+        b.addEventListener("click", () => {
+          b.remove();
+          vscode.postMessage({ type: "continueBackground" });
+        });
+        box.appendChild(b);
+        log.appendChild(box);
+        scroll();
+        break;
+      }
       case "reset":
+        waiting.classList.add("hidden");
         log.replaceChildren();
         agentEls.clear();
         toolEls.clear();

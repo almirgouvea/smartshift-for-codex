@@ -317,6 +317,28 @@ pre {
   color: var(--vscode-descriptionForeground);
 }
 
+.note.info button {
+  display: block;
+  margin-top: 4px;
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent));
+  border-radius: 12px;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.waiting #waiting-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .floor {
   color: var(--vscode-descriptionForeground);
   cursor: help;

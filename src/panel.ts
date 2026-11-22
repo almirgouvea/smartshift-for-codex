@@ -1022,6 +1022,10 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   <main id="log"></main>
   <footer>
     <div id="working" class="working hidden"><span class="spinner"></span><span id="working-text"></span></div>
+    <div id="waiting" class="waiting hidden" role="status">
+      <span id="waiting-text"></span>
+      <button id="cancel-wait" class="link" title="${esc(t("ui.cancelWaitTitle"))}">${esc(t("ui.cancelWait"))}</button>
+    </div>
     <div class="composer">
       <div id="preview" class="preview"></div>
       <textarea id="input" rows="3" placeholder="${esc(t("ui.placeholder"))}"></textarea>
