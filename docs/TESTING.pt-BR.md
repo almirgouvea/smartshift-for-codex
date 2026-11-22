@@ -20,11 +20,12 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 44 testes:
+`npm test` roda 71 testes:
 
 - **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
 - **Localização do Codex** (`src/test/codexLocator.test.ts`): caminho configurado, PATH, extensão oficial no VS Code portátil, Codex ausente.
+- **Espera** (`src/test/waiting.test.ts`): prazos de espera dos subagentes, instruções por modo (inclusive a personalizada e a vazia), quais comandos viram espera, o texto da continuação só com o fim da saída, cada comando terminando uma vez e o limite de continuações automáticas.
 
 ## Testes manuais
 
@@ -154,6 +155,26 @@ Roteiro manual (22/11/2026, pacote 1.1.0):
 | 7 | Pedido com subagente | "subagente trabalhando (gpt-6-luna)" na linha de trabalho e "· subagentes" na linha de uso | ✅ "subagente trabalhando (gpt-6-luna)" e "· subagentes: 1 chamadas, 20,4 mil tokens" |
 | 8 | Barra lateral estreita | Os seletores continuam legíveis; se não couber, Editor e enviar descem para outra linha | ✅ depois do ajuste (ver abaixo) |
 
+### 8. Esperar sem gastar tokens (22/11/2026, codex-cli 0.169)
+
+Testes descartáveis falando direto com o `codex app-server`, com `gpt-6.1-sol`:
+
+| Teste | Sem o SmartShift | Com o SmartShift |
+|---|---|---|
+| Subagente rodando um comando de ~3 min, modelo principal esperando | o modelo pediu esperas de 60 s: 3 esperas (2 estouraram) e 1 mensagem cobrando o subagente · **6 chamadas** | `features.multi_agent_v2.min_wait_timeout_ms` = 5 min: o modelo pediu 300 s, 1 espera que acabou quando o subagente terminou · **3 chamadas** |
+| Comando de 2 min | (medido numa execução real) 4 consultas a cada 20 s, ~141 mil tokens relidos | o modelo iniciou o comando e encerrou o pedido (2 chamadas); **0 chamadas** durante a espera; o Codex enviou `item/completed` com código 0 e a saída inteira depois do fim do pedido; o pedido de continuação respondeu certo (2 chamadas; 1 com a saída já no texto) |
+
+Roteiro manual (22/11/2026, pacote 1.2.0, depois das correções do teste manual abaixo), conferido pelos registros do SmartShift e do Codex:
+
+| # | Conferência | Esperado | Resultado |
+|---|---|---|---|
+| 1 | Pedido: rode `python -c "import time; time.sleep(120); print('ok')"` | O pedido acaba com o comando rodando, aparece a faixa de espera, ~2 min depois a continuação chega sozinha e responde "ok" no mesmo modelo. Numa barra lateral estreita a faixa quebra a linha | ✅ o pedido terminou em 32 s com o comando rodando ("still running"); a espera foi registrada; quando o comando terminou, a continuação abriu sozinha no `gpt-6-luna` e respondeu "printed `ok`" em 1 chamada |
+| 2 | O mesmo pedido, **Cancelar** na faixa | Nada é aberto quando o comando termina | ✅ com a faixa na tela, **Cancelar**: o comando terminou cerca de 1 min depois e nada foi aberto |
+| 3 | O mesmo pedido, **Nova conversa** durante a espera | Nada é aberto | ✅ **Nova conversa** interrompeu o pedido em 2 s e nada foi aberto na conversa antiga |
+| 4 | `backgroundCommands: notify` | Aviso com **Continuar**; o clique abre a continuação | ✅ o aviso apareceu quando o comando terminou (2 min depois de começar); o clique abriu a continuação, que respondeu "printed `ok`" em 1 chamada, 16,5 mil tokens, 99% do cache |
+| 5 | Pedido com subagente ("use um subagente para rodar o comando acima") | `wait_agent` com 600000 e uma espera só no log do Codex; subagentes na linha de uso | ✅ uma espera só (`wait_agent` de 1800000: o modelo pediu o máximo); o subagente esperou o comando inteiro e o principal respondeu "imprimiu `ok`" num pedido só |
+| 6 | Comando curto (`dir`) | Nenhuma faixa, nenhuma continuação | ✅ com `sleep(10)`: o modelo esperou, sem faixa nem continuação, 2 chamadas |
+
 ## Problemas encontrados e corrigidos
 
 | Versão | Problema | Correção |
@@ -165,6 +186,9 @@ Roteiro manual (22/11/2026, pacote 1.1.0):
 | 0.2.3 | 935 mil tokens num pedido médio por consultas a cada segundo | Instrução no Windows para esperar mais pelos comandos, e contador de chamadas ao modelo |
 | 0.2.4 | Subir para complexa depois de executar um plano grande | Ao executar um plano, a quantidade de arquivos não sobe o nível |
 | 0.2.5 | Aviso de perda de cache escondido no tooltip | Avisos visíveis em amarelo na prévia |
+| 1.2.0 (teste manual) | O Codex levou mais de um minuto para abrir o primeiro pedido e o painel não mostrava nada; o pedido foi enviado duas vezes, abriram duas conversas e o painel perdeu a conta de qual era a atual | "Codex trabalhando" aparece na hora, e um segundo envio espera o primeiro |
+| 1.2.0 (teste manual) | **Nova conversa** com o pedido ainda abrindo: o pedido continuou, o "Codex trabalhando" ficou na tela e as mensagens da conversa antiga apareceram na nova | O pedido é interrompido assim que o Codex responde, o indicador para e eventos de conversas antigas são ignorados |
+| 1.2.0 (teste manual) | O subagente também seguiu "encerre o pedido e espere ser acordado", e o resultado se perdeu; com a primeira correção, o `gpt-6-luna` passou a encerrar o pedido sem esperar o subagente | A instrução vale só para comandos de terminal do agente principal: ele espera os subagentes com `wait_agent`, e os subagentes sempre esperam os próprios comandos. Conferido: o subagente esperou o comando de 2 min inteiro e o principal respondeu "ok" num pedido só |
 
 ## Ainda não testado manualmente
 

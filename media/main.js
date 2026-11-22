@@ -13,6 +13,8 @@
   const statusDot = $("status-dot");
   const access = /** @type {HTMLSelectElement} */ ($("access"));
   const editorBtn = $("editor");
+  const waiting = $("waiting");
+  const waitingText = $("waiting-text");
 
   /** @type {Record<string, string>} */
   const strings = JSON.parse($("strings").textContent || "{}");
@@ -103,6 +105,7 @@
       send();
     }
   });
+  $("cancel-wait").addEventListener("click", () => vscode.postMessage({ type: "cancelWaits" }));
   access.addEventListener("change", () => vscode.postMessage({ type: "setAccess", mode: access.value }));
   editorBtn.addEventListener("click", () => {
     useSelection = !useSelection;
@@ -123,6 +126,8 @@
         const ready = m.state === "ready";
         statusDot.classList.toggle("hidden", !ready);
         statusDot.title = ready ? m.message : "";
+        // Leitores de tela não leem o title de um elemento sem texto.
+        statusDot.setAttribute("aria-label", ready ? m.message : "");
         status.classList.toggle("hidden", ready);
         status.textContent = m.message;
         status.className = "status " + m.state + (ready ? " hidden" : "");
@@ -154,7 +159,9 @@
         );
         preview.title = routeDetails(m.route);
         break;
-      case "busy":
+      case "busy": {
+        // O painel avisa "ocupado" ao preparar o envio e de novo quando o pedido abre: o relógio continua.
+        const was = busy;
         busy = m.busy;
         sendBtn.textContent = busy ? "■" : "↑";
         sendBtn.title = busy ? t("ui.stop") : t("ui.sendTitle");
@@ -163,12 +170,15 @@
         $("working").classList.toggle("hidden", !m.busy);
         clearInterval(workingTimer);
         if (m.busy) {
-          workingStart = Date.now();
-          activity = t("activity.starting");
+          if (!was) {
+            workingStart = Date.now();
+            activity = t("activity.starting");
+          }
           renderWorking();
           workingTimer = setInterval(renderWorking, 1000);
         }
         break;
+      }
       case "activity":
         activity = m.text;
         renderWorking();
@@ -288,7 +298,36 @@
         scroll();
         break;
       }
+      case "waiting": {
+        /** @type {string[]} */
+        const commands = m.commands || [];
+        waiting.classList.toggle("hidden", commands.length === 0);
+        if (commands.length === 1) {
+          const c = commands[0];
+          waitingText.textContent = "⏳ " + t("ui.waiting.one", { command: c.length > 60 ? c.slice(0, 60) + "…" : c });
+          waitingText.title = c;
+        } else if (commands.length > 1) {
+          waitingText.textContent = "⏳ " + t("ui.waiting.other", { n: commands.length });
+          waitingText.title = commands.join("\n");
+        }
+        break;
+      }
+      case "backgroundNotify": {
+        const box = el("div", "note info", m.text);
+        if (m.details) box.appendChild(el("pre", "", m.details));
+        // O botão some quando a continuação começa (backgroundNotifyDone), não no clique: com um pedido em andamento, ele continua valendo.
+        const b = el("button", "notify-continue", t("ui.continue"));
+        b.addEventListener("click", () => vscode.postMessage({ type: "continueBackground" }));
+        box.appendChild(b);
+        log.appendChild(box);
+        scroll();
+        break;
+      }
+      case "backgroundNotifyDone":
+        document.querySelectorAll(".notify-continue").forEach((b) => b.remove());
+        break;
       case "reset":
+        waiting.classList.add("hidden");
         log.replaceChildren();
         agentEls.clear();
         toolEls.clear();

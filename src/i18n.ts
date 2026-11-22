@@ -62,7 +62,7 @@ const en = {
   "prompt.plan":
     "\n\n---\nPlanning mode: do NOT change files and do not run commands that modify the project. " +
     "Read what you need and reply with a short, concrete numbered plan: files to change, steps and how to verify. " +
-    "Another model will execute the plan next, so be specific.",
+    "Another model will execute the plan next, so be specific. If you run a command, wait for it to finish before ending your turn.",
   "prompt.execute": "Execute the plan above. Follow the steps in order and verify the result at the end.",
   "prompt.planExplorer":
     "\nBefore planning, spawn exactly one subagent to read the files relevant to this request and return a concise summary: " +
@@ -72,6 +72,22 @@ const en = {
     "In this environment (Windows with sandbox), terminal commands take 5 to 30 seconds to finish. " +
     "When running commands, use a long wait time (yield_time_ms of 15000 or more in exec_command and wait) " +
     "instead of polling the result every second; each extra poll costs a full model call.",
+  "prompt.background":
+    "Background commands: for finite commands (builds, tests, scripts), wait for the first result as usual. " +
+    "If the command is still running after that and the rest of the task only depends on its result, do not poll it again: " +
+    "say that it is running and end your turn. SmartShift watches the command and starts a new turn with its exit code and output when it finishes. " +
+    "Do not do this for servers, file watchers or interactive commands. " +
+    "This only applies to shell commands you started yourself, in the main agent. When you delegate to a subagent, wait for it (wait_agent) before ending your turn. " +
+    "A subagent must always wait for its own commands to finish before ending its turn, because nothing wakes a subagent afterwards.",
+  "prompt.backgroundNotify":
+    "Background commands: for finite commands (builds, tests, scripts), wait for the first result as usual. " +
+    "If the command is still running after that and the rest of the task only depends on its result, do not poll it again: " +
+    "say that it is running and end your turn. SmartShift watches the command and, when it finishes, shows the result to the user, who decides whether you continue. " +
+    "Do not do this for servers, file watchers or interactive commands. " +
+    "This only applies to shell commands you started yourself, in the main agent. When you delegate to a subagent, wait for it (wait_agent) before ending your turn. " +
+    "A subagent must always wait for its own commands to finish before ending its turn, because nothing wakes a subagent afterwards.",
+  "prompt.continuation": "The background command(s) you started have finished. Continue the task using these results.",
+  "prompt.continuationItem": "\n\n$ {command}\nExit code: {exitCode} · Duration: {duration} s\nLast output:\n```\n{output}\n```",
   "prompt.selection": "Selected code ({label}):",
 
   // Servidor
@@ -118,6 +134,10 @@ const en = {
   // Conversa
   "msg.busy": "Wait for the current request to finish or interrupt it.",
   "sys.executingPlan": "Executing the plan with {model} (effort {effort})",
+  "sys.backgroundDone": "Background command finished → continuing with {model}",
+  "note.backgroundNotify": "Background command finished: {commands}",
+  "note.autoLimit": "{n} automatic continuations in a row: the next one waits for you.",
+  "msg.taskDone": "SmartShift: task finished",
   "note.unknownError": "unknown error",
   "note.rerouted": "Codex switched {from} to {to} ({reason})",
   "note.escalated": "Next requests in this conversation use at least {tier}: {reasons}.",
@@ -184,6 +204,11 @@ const en = {
   "ui.subCalls.other": "{n} calls",
   "ui.runPlan": "Execute plan with {model} ({effort})",
   "ui.discard": "Discard",
+  "ui.waiting.one": "Waiting in the background: {command}",
+  "ui.waiting.other": "Waiting for {n} commands in the background",
+  "ui.cancelWait": "Cancel",
+  "ui.cancelWaitTitle": "Stop waiting. The command keeps running.",
+  "ui.continue": "Continue",
   "ui.interrupted": "Request interrupted.",
   "ui.failed": "The request failed: {error}",
   "ui.retryUp": "Retry at tier {tier}",
@@ -247,7 +272,7 @@ const pt: Record<MessageKey, string> = {
   "prompt.plan":
     "\n\n---\nModo planejamento: NÃO altere arquivos e não execute comandos que modifiquem o projeto. " +
     "Leia o que precisar e responda com um plano numerado, curto e concreto: arquivos a alterar, passos e como verificar. " +
-    "O plano será executado em seguida por outro modelo, então seja específico.",
+    "O plano será executado em seguida por outro modelo, então seja específico. Se executar um comando, espere ele terminar antes de encerrar o pedido.",
   "prompt.execute": "Execute o plano acima. Siga os passos na ordem e verifique o resultado no final.",
   "prompt.planExplorer":
     "\nAntes de planejar, crie exatamente um subagente para ler os arquivos relevantes para este pedido e devolver um resumo curto: " +
@@ -257,6 +282,22 @@ const pt: Record<MessageKey, string> = {
     "Neste ambiente (Windows com sandbox), os comandos de terminal levam de 5 a 30 segundos para terminar. " +
     "Ao executar comandos, use um tempo de espera longo (yield_time_ms de 15000 ou mais em exec_command e em wait) " +
     "em vez de consultar o resultado a cada segundo; cada consulta extra custa uma chamada inteira ao modelo.",
+  "prompt.background":
+    "Comandos em segundo plano: para comandos finitos (builds, testes, scripts), espere o primeiro retorno normalmente. " +
+    "Se depois disso o comando ainda estiver rodando e o resto da tarefa só depender do resultado, não consulte de novo: " +
+    "diga que ele está rodando e encerre o pedido. O SmartShift acompanha o comando e abre um novo pedido com o código de saída e a saída quando ele terminar. " +
+    "Não faça isso com servidores, observadores de arquivos ou comandos interativos. " +
+    "Isso vale só para comandos de terminal que você mesmo iniciou, no agente principal. Quando delegar a um subagente, espere por ele (wait_agent) antes de encerrar o pedido. " +
+    "Um subagente sempre espera os seus próprios comandos terminarem antes de encerrar, porque nada acorda um subagente depois.",
+  "prompt.backgroundNotify":
+    "Comandos em segundo plano: para comandos finitos (builds, testes, scripts), espere o primeiro retorno normalmente. " +
+    "Se depois disso o comando ainda estiver rodando e o resto da tarefa só depender do resultado, não consulte de novo: " +
+    "diga que ele está rodando e encerre o pedido. O SmartShift acompanha o comando e, quando ele terminar, mostra o resultado à pessoa, que decide se você continua. " +
+    "Não faça isso com servidores, observadores de arquivos ou comandos interativos. " +
+    "Isso vale só para comandos de terminal que você mesmo iniciou, no agente principal. Quando delegar a um subagente, espere por ele (wait_agent) antes de encerrar o pedido. " +
+    "Um subagente sempre espera os seus próprios comandos terminarem antes de encerrar, porque nada acorda um subagente depois.",
+  "prompt.continuation": "O(s) comando(s) em segundo plano que você iniciou terminaram. Continue a tarefa usando estes resultados.",
+  "prompt.continuationItem": "\n\n$ {command}\nCódigo de saída: {exitCode} · Duração: {duration} s\nFim da saída:\n```\n{output}\n```",
   "prompt.selection": "Trecho selecionado ({label}):",
 
   "server.exitedDuring": "codex app-server encerrou durante {method}",
@@ -299,6 +340,10 @@ const pt: Record<MessageKey, string> = {
 
   "msg.busy": "Aguarde o pedido atual terminar ou interrompa.",
   "sys.executingPlan": "Executando o plano com {model} (esforço {effort})",
+  "sys.backgroundDone": "Comando em segundo plano terminou → continuando com {model}",
+  "note.backgroundNotify": "Comando em segundo plano terminou: {commands}",
+  "note.autoLimit": "{n} continuações automáticas seguidas: a próxima espera você.",
+  "msg.taskDone": "SmartShift: tarefa concluída",
   "note.unknownError": "erro desconhecido",
   "note.rerouted": "O Codex trocou {from} por {to} ({reason})",
   "note.escalated": "Próximos pedidos desta conversa usam no mínimo {tier}: {reasons}.",
@@ -363,6 +408,11 @@ const pt: Record<MessageKey, string> = {
   "ui.subCalls.other": "{n} chamadas",
   "ui.runPlan": "Executar plano com {model} ({effort})",
   "ui.discard": "Descartar",
+  "ui.waiting.one": "Aguardando em segundo plano: {command}",
+  "ui.waiting.other": "Aguardando {n} comandos em segundo plano",
+  "ui.cancelWait": "Cancelar",
+  "ui.cancelWaitTitle": "Parar de esperar. O comando continua rodando.",
+  "ui.continue": "Continuar",
   "ui.interrupted": "Pedido interrompido.",
   "ui.failed": "O pedido falhou: {error}",
   "ui.retryUp": "Repetir com nível {tier}",

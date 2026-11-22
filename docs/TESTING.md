@@ -20,11 +20,12 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 44 tests:
+`npm test` runs 71 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
 - **Codex discovery** (`src/test/codexLocator.test.ts`): configured path, PATH, official extension in portable VS Code, Codex missing.
+- **Waiting** (`src/test/waiting.test.ts`): subagent wait timeouts, instructions per mode (including custom and empty ones), which commands become waits, the continuation text with only the end of the output, each command finishing once, and the limit of automatic continuations.
 
 ## Manual tests
 
@@ -154,6 +155,26 @@ Manual checklist (2026-11-22, package 1.1.0):
 | 7 | Request with a subagent | "subagent working (gpt-6-luna)" in the working line and "· subagents" in the usage line | ✅ "subagent working (gpt-6-luna)" and "· subagents: 1 calls, 20.4k tokens" |
 | 8 | Narrow sidebar | Selectors stay readable; if it doesn't fit, Editor and send move to a second line | ✅ after the fix (see above) |
 
+### 8. Waiting without spending tokens (2026-11-22, codex-cli 0.169)
+
+Throwaway tests talking to `codex app-server` directly, with `gpt-6.1-sol`:
+
+| Test | Without SmartShift | With SmartShift |
+|---|---|---|
+| Subagent running a ~3 min command, main model waiting | the model asked for 60 s waits: 3 waits (2 timed out) and 1 message to chase the subagent · **6 calls** | `features.multi_agent_v2.min_wait_timeout_ms` = 5 min: the model asked for 300 s, 1 wait that ended when the subagent finished · **3 calls** |
+| 2 min command | (measured in a real run) 4 checks every 20 s, ~141k tokens reread | the model started the command and ended the request (2 calls); **0 calls** while waiting; Codex sent `item/completed` with exit code 0 and the full output after the request ended; the continuation request answered correctly (2 calls; 1 with the output already in the text) |
+
+Manual checklist (2026-11-22, package 1.2.0, after the fixes from the manual test below), checked in the SmartShift and Codex logs:
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | Request: run `python -c "import time; time.sleep(120); print('ok')"` | The request ends with the command running, the waiting strip shows up, ~2 min later the continuation arrives on its own and answers "ok" on the same model. In a narrow sidebar the strip wraps | ✅ the request ended after 32 s with the command running ("still running"); the wait was registered; when the command finished, the continuation started on its own on `gpt-6-luna` and answered "printed `ok`" in 1 call |
+| 2 | Same request, **Cancel** on the strip | Nothing starts when the command finishes | ✅ with the strip on screen, **Cancel**: the command finished about 1 min later and nothing started |
+| 3 | Same request, **New conversation** while waiting | Nothing starts | ✅ **New conversation** interrupted the request within 2 s and nothing started in the old conversation |
+| 4 | `backgroundCommands: notify` | A note with **Continue**; clicking it starts the continuation | ✅ the note showed up when the command finished (2 min after it started); clicking it started the continuation, which answered "printed `ok`" in 1 call, 16.5k tokens, 99% from cache |
+| 5 | Request with a subagent ("use a subagent to run the command above") | `wait_agent` with 600000 and a single wait in the Codex log; subagents in the usage line | ✅ a single wait (`wait_agent` of 1800000: the model asked for the maximum); the subagent waited for the whole command and the main agent answered "printed `ok`" in one request |
+| 6 | Short command (`dir`) | No strip, no continuation | ✅ with `sleep(10)`: the model waited, no strip or continuation, 2 calls |
+
 ## Problems found and fixed
 
 | Version | Problem | Fix |
@@ -165,6 +186,9 @@ Manual checklist (2026-11-22, package 1.1.0):
 | 0.2.3 | 935k tokens on a medium request because of per-second polling | Windows instruction to wait longer for commands, plus a model-call counter |
 | 0.2.4 | Going up to complex after executing a large plan | When executing a plan, the number of files doesn't raise the tier |
 | 0.2.5 | Cache-loss warning hidden in a tooltip | Warnings shown in yellow in the preview |
+| 1.2.0 (manual test) | Codex took over a minute to open the first request and the panel showed nothing; the request was sent twice, two conversations opened and the panel lost track of the current one | "Codex working" shows right away and a second send waits for the first |
+| 1.2.0 (manual test) | **New** while the request was still opening: the request kept running, "Codex working" stayed on and the old conversation's messages showed up in the new one | The request is interrupted as soon as Codex answers, the indicator stops, and events from old conversations are ignored |
+| 1.2.0 (manual test) | The subagent also followed "end the request and wait to be woken", so its result was lost; with the first fix, `gpt-6-luna` started ending the request without waiting for the subagent | The instruction applies only to shell commands started by the main agent: it waits for subagents with `wait_agent`, and subagents always wait for their own commands. Checked: subagent waited the full 2 min command, main agent answered "ok" in one request |
 
 ## Not yet tested manually
 

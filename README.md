@@ -65,6 +65,11 @@ Every decision is local: rules on the request text and on events Codex already s
    - changed 8 or more files. When executing a plan this doesn't count, because the size was already planned.
 5. **Your account's models.** The configured model is checked against the models on your account. If it doesn't exist, SmartShift uses the Codex default and shows a warning in the preview. If the effort isn't supported, it uses the model's default effort.
 6. **Subagents.** When you ask Codex to use a subagent ("use a subagent to run the tests"), it runs on the model of the `smartShift.subagentTier` tier (default: *simple*), and its tokens count in the request's usage. Subagents start without cache, so Codex doesn't create them on its own: in a measured test, delegating one command cost 110k tokens against 32k without a subagent. They pay off when a task produces a lot of output that the main conversation doesn't need to keep.
+7. **Waiting without spending tokens.** Codex normally wakes the model every 10 to 60 seconds to check whether a subagent or a long command has finished, and each check rereads the whole conversation (in measured runs, 4 to 5 checks rereading 86k to 141k tokens). SmartShift removes those checks:
+   - **Subagents:** the main model waits at least `smartShift.subagentWaitMinutes` (default 10). The wait ends as soon as the subagent finishes, so it wakes up once, with the result.
+   - **Long commands:** the model is told to end the request while a build or test is still running. SmartShift watches the command without using the model and, when it finishes, starts a new request in the same conversation with the exit code and the end of the output, on the same model (to keep the cache). While it waits, a strip above the text box shows the command and a **Cancel** button. With `smartShift.backgroundCommands: notify`, it shows the result with a **Continue** button instead.
+   - After 5 automatic continuations in a row without a message from you, or when the command ran for more than 30 minutes (a server left running that stopped, for example), the next one waits for your click. **Cancel**, **New conversation** and ■ stop the waits; the command itself keeps running. If VS Code is closed, the wait is lost.
+   - The idea of waking the conversation from outside Codex comes from [Tim-1e/codex-exec-completion-wake](https://github.com/Tim-1e/codex-exec-completion-wake).
 
 In the panel:
 
@@ -110,6 +115,8 @@ In the panel:
 | `smartShift.tiers` | Model and effort for each tier |
 | `smartShift.planExecute` | `when`: `complex` or `never`. `planner`: who plans. `executor`: tier that executes. `autoExecute`: execute without asking. `explorer` (experimental): the planner delegates reading the files to a subagent |
 | `smartShift.subagentTier` | Tier whose model subagents use: `simple` (default), `medium`, `complex` or `inherit` (same model as the conversation) |
+| `smartShift.subagentWaitMinutes` | Minimum time the main model waits for a subagent before checking on it (default `10`, `0` = Codex default) |
+| `smartShift.backgroundCommands` | When a long command outlives the request: `continue` (start a new request with the result, default), `notify` (show the result with a **Continue** button) or `off` |
 | `smartShift.signals` | Limits that raise the conversation tier (`0` disables) |
 | `smartShift.developerInstructions` | Extra instructions for Codex in every new conversation. Default on Windows: wait longer for commands instead of polling every second (each poll resends the history). `""` disables |
 | `smartShift.thresholds` | Minimum score for each tier (`{ "medium": 2, "complex": 5 }`) |
@@ -129,6 +136,7 @@ On Windows, Codex can only edit files (`workspace-write`) after the **Windows sa
 - The panel history is not restored after restarting VS Code. The conversation is still available in the official Codex chat.
 - Server requests other than approving commands and file changes (questions to the user, MCP elicitation) are declined.
 - No image attachments.
+- Waits for background commands live in memory: closing VS Code loses them, and **Cancel** doesn't stop the command itself.
 
 ## Development
 

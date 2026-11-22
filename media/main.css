@@ -94,6 +94,12 @@ select.chip {
   flex: 0 1 auto;
 }
 
+/* A lista aberta herdava o fundo translúcido do chip e as opções ficavam ilegíveis. */
+select.chip option {
+  color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+  background-color: var(--vscode-dropdown-background, var(--vscode-editor-background));
+}
+
 .chip-btn:hover,
 select.chip:hover {
   background: var(--vscode-toolbar-activeBackground, rgba(128, 128, 128, 0.3));
@@ -317,7 +323,40 @@ pre {
   color: var(--vscode-descriptionForeground);
 }
 
-.floor {
+.note.info button {
+  display: block;
+  margin-top: 4px;
+}
+
+.note.info pre {
+  margin: 4px 0 0;
+  max-height: 10em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.95em;
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent));
+  border-radius: 12px;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.waiting #waiting-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.floor,
+.floor.chip {
   color: var(--vscode-descriptionForeground);
   cursor: help;
 }

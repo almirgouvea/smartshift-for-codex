@@ -365,10 +365,11 @@ export function combineUsage(main: UsageDelta, subs: UsageDelta[]): TurnUsage {
     });
   const sub = sum(subs);
   const all = sum([main, sub]);
+  // O cache é o da conversa principal: o subagente começa sem cache, e a parte dele já aparece separada.
   const usage: TurnUsage = {
     total: all.total,
     calls: all.calls,
-    cachedPct: all.input > 0 ? Math.round((all.cached / all.input) * 100) : 0,
+    cachedPct: main.input > 0 ? Math.round((main.cached / main.input) * 100) : 0,
   };
   if (sub.total > 0) usage.sub = { total: sub.total, calls: sub.calls };
   return usage;
@@ -391,7 +392,9 @@ export function subagentEvent(
   retired?: ReadonlySet<string>,
 ): SubagentEvent {
   if (threadId && retired?.has(threadId)) return "ignore";
-  if (!threadId || !mainThreadId || threadId === mainThreadId) return "main";
+  if (!threadId || threadId === mainThreadId) return "main";
+  // Sem conversa atual (Nova conversa, reinício): o evento é de uma conversa que o painel não mostra mais.
+  if (!mainThreadId) return "ignore";
   if (method === "thread/tokenUsage/updated") return "usage";
   if (turnActive && method === "thread/status/changed" && statusType === "active") return "active";
   return "ignore";
@@ -438,6 +441,16 @@ export function accessModeOf(sandbox: string, approvalPolicy: string): AccessMod
 
 export function accessSettings(mode: AccessMode): { sandbox: string; approvalPolicy: string } {
   return { ...ACCESS[mode] };
+}
+
+/**
+ * Onde o chip de acesso grava: no escopo mais específico em que a configuração já está definida.
+ * Gravar só nas configurações do usuário não teria efeito se a pasta definisse outro valor.
+ */
+export function accessTarget(inspect: { globalValue?: unknown; workspaceValue?: unknown; workspaceFolderValue?: unknown } | undefined): "global" | "workspace" | "workspaceFolder" {
+  if (inspect?.workspaceFolderValue !== undefined) return "workspaceFolder";
+  if (inspect?.workspaceValue !== undefined) return "workspace";
+  return "global";
 }
 
 /**

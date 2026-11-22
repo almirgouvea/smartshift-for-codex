@@ -6,11 +6,11 @@ import {
   AccessMode,
   accessModeOf,
   accessSettings,
+  accessTarget,
   turnSandboxPolicy,
   classify,
   combineUsage,
   decide,
-  defaultWindowsInstructions,
   trackCommand,
   escalationSignals,
   recordSubagentUsage,
@@ -37,6 +37,24 @@ import {
   toTierName,
   TurnStats,
 } from "./router";
+import {
+  BackgroundWaits,
+  composeInstructions,
+  continuationPrompt,
+  displayCommand,
+  FinishedCommand,
+  isBackgroundCandidate,
+  nextAction,
+  outputTail,
+  shouldNotifyDone,
+  shouldRegisterWaits,
+  SignalKind,
+  BackgroundMode,
+  subagentWaitConfig,
+  threadConfig,
+  toBackgroundMode,
+  WaitOrigin,
+} from "./waiting";
 
 const DEFAULT_TIERS: Record<TierName, Tier> = {
   simple: { model: "gpt-6-luna", effort: "low" },
@@ -75,15 +93,21 @@ interface ThreadState {
   subagentModel?: string;
   /** Último total acumulado de cada subagente (um subagente pode ser retomado em outro pedido). */
   children: Map<string, TokenTotals>;
+  /** Comandos que seguiam rodando quando um pedido terminou: quando terminarem, a conversa é acordada. */
+  waits: BackgroundWaits;
+  /** Modo dos comandos em segundo plano desta conversa: a instrução enviada ao modelo depende dele. */
+  backgroundMode: BackgroundMode;
 }
 
-type TurnKind = "normal" | "plan" | "execute";
+/** continue: pedido aberto pela extensão quando um comando em segundo plano terminou. */
+type TurnKind = "normal" | "plan" | "execute" | "continue";
 
 interface TurnState {
   id?: string;
   kind: TurnKind;
   tier: TierName;
   model: string;
+  effort: string;
   forced: boolean;
   stats: TurnStats;
   startTotals?: TokenTotals;
@@ -92,6 +116,12 @@ interface TurnState {
   /** Total de cada subagente no início do pedido (undefined = surgiu neste pedido). */
   childStart: Map<string, TokenTotals | undefined>;
   childCalls: Map<string, number>;
+  /** Comandos deste pedido ainda rodando (id do item → comando). */
+  running: Map<string, string>;
+  /** Sinais de subida: a continuação de uma execução de plano segue os da execução. */
+  signalKind: SignalKind;
+  /** ■ apertado antes de o Codex devolver o id do pedido: interrompe assim que ele chegar. */
+  interruptRequested?: boolean;
 }
 
 interface PendingPlan {
@@ -121,8 +151,23 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private lastStatus?: Json;
   /** Conversas abandonadas por "nova conversa" e os subagentes delas: os eventos delas são ignorados. */
   private readonly retired = new Set<string>();
+  /** Um pedido está sendo preparado (servidor, conta, conversa): o Codex pode levar mais de um minuto para abrir. */
+  private sending = false;
+  /** Muda a cada Nova conversa: um pedido em preparo de uma conversa anterior desiste. */
+  private generation = 0;
   /** Resultado de windowsSandbox/readiness (undefined = ainda não conferido ou fora do Windows). */
   private windowsSandboxReady?: boolean;
+  /** Comandos em segundo plano que terminaram e ainda não viraram pedido (juntados por 2 s). */
+  private finished: { done: FinishedCommand; origin: WaitOrigin }[] = [];
+  private flushTimer?: ReturnType<typeof setTimeout>;
+  /** Continuações automáticas seguidas sem uma mensagem da pessoa. */
+  private autoInARow = 0;
+  /** A nota do limite de continuações já apareceu nesta sequência. */
+  private limitNoted = false;
+  /** O chip de acesso está gravando as duas configurações. */
+  private updatingAccess = false;
+  /** Resultados avisados (modo notify) esperando o clique em Continuar. */
+  private notified?: { done: FinishedCommand[]; origin: WaitOrigin };
 
   /**
    * Pode escrever na pasta? No Windows, só com o sandbox do Windows pronto, ou se o próprio Codex
@@ -164,6 +209,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       case "ready":
         this.postFloor();
         this.postAccess();
+        this.postWaiting();
         if (this.lastStatus) this.post(this.lastStatus);
         await this.ensureServer();
         break;
@@ -193,6 +239,12 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         break;
       case "newThread":
         this.newThread();
+        break;
+      case "cancelWaits":
+        this.cancelWaits();
+        break;
+      case "continueBackground":
+        await this.continueNotified();
         break;
       case "login":
         await this.login();
@@ -263,6 +315,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     client.on("serverRequest", (id, method, params) => void this.onServerRequest(id, method, params));
     client.on("exit", () => {
       if (this.client === client) {
+        this.cancelWaits();
         this.client = undefined;
         this.thread = undefined;
         this.turn = undefined;
@@ -319,7 +372,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   private async refreshAccount(): Promise<void> {
-    const client = this.client!;
+    // O Codex avisa "conta atualizada" logo ao conectar, antes de o cliente ser guardado; o ensureServer lê a conta em seguida.
+    const client = this.client;
+    if (!client) return;
     const acc = await client.request("account/read", {});
     if (!acc.account && acc.requiresOpenaiAuth) {
       this.post({
@@ -388,6 +443,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   restart(): void {
+    this.cancelWaits();
     this.client?.stop();
     this.client = undefined;
     this.thread = undefined;
@@ -437,6 +493,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   /** Atualiza o chip de acesso (também chamado quando as configurações mudam fora do painel). */
   postAccess(): void {
+    if (this.updatingAccess) return;
     this.post({ type: "access", mode: this.accessMode() });
   }
 
@@ -451,10 +508,24 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       }
     }
     const s = accessSettings(mode);
-    const cfg = this.cfg();
-    await cfg.update("sandbox", s.sandbox, vscode.ConfigurationTarget.Global);
-    await cfg.update("approvalPolicy", s.approvalPolicy, vscode.ConfigurationTarget.Global);
-    this.postAccess();
+    // Entre as duas gravações o par fica "personalizado" por um instante: o chip só é atualizado no fim.
+    this.updatingAccess = true;
+    try {
+      for (const [key, value] of [["sandbox", s.sandbox], ["approvalPolicy", s.approvalPolicy]] as const) {
+        const where = accessTarget(this.cfg().inspect(key));
+        const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+        const cfg = where === "workspaceFolder" ? vscode.workspace.getConfiguration("smartShift", folder) : this.cfg();
+        const target =
+          where === "workspaceFolder" ? vscode.ConfigurationTarget.WorkspaceFolder : where === "workspace" ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+        await cfg.update(key, value, target);
+      }
+    } catch (e) {
+      void vscode.window.showErrorMessage((e as Error).message);
+    } finally {
+      // Também quando a gravação falha: o chip volta ao que está valendo de fato.
+      this.updatingAccess = false;
+      this.postAccess();
+    }
     if (mode === "ask" && this.client) {
       void this.checkWindowsSandbox().catch((e) => this.log.appendLine(`windows sandbox: ${(e as Error).message}`));
     }
@@ -530,18 +601,30 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private async ensureThread(): Promise<ThreadState> {
     if (this.thread) return this.thread;
     const cfg = this.cfg();
-    // null = automático (instrução contra consultas de 1 s no Windows); "" desliga.
+    // null = automático (instrução contra consultas de 1 s no Windows); "" desliga. A de comandos em segundo plano é somada.
     const custom = cfg.get<string | null>("developerInstructions", null);
-    const developerInstructions = custom ?? (process.platform === "win32" ? defaultWindowsInstructions() : "");
+    const backgroundMode = toBackgroundMode(cfg.get("backgroundCommands", "continue"));
+    const developerInstructions = composeInstructions(custom, process.platform, backgroundMode);
     // Subagentes rodam no modelo de um nível (padrão: simples). Só dá para definir ao abrir a conversa.
     const sub = subagentSetup(toSubagentChoice(cfg.get("subagentTier", "simple")), this.routerConfig().tiers, this.models);
-    const res = await this.client!.request("thread/start", {
-      cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null,
-      sandbox: cfg.get("sandbox", "workspace-write"),
-      approvalPolicy: cfg.get("approvalPolicy", "on-request"),
-      developerInstructions: developerInstructions || null,
-      ...(sub.config ? { config: sub.config } : {}),
-    });
+    const wait = subagentWaitConfig(cfg.get("subagentWaitMinutes", 10));
+    const start = (config: Record<string, unknown> | undefined) =>
+      this.client!.request("thread/start", {
+        cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null,
+        sandbox: cfg.get("sandbox", "workspace-write"),
+        approvalPolicy: cfg.get("approvalPolicy", "on-request"),
+        developerInstructions: developerInstructions || null,
+        ...(config ? { config } : {}),
+      });
+    let res: Json;
+    try {
+      res = await start(threadConfig(sub.config?.agents, wait));
+    } catch (e) {
+      // Um Codex que não conheça o prazo dos subagentes não pode impedir a conversa de abrir.
+      if (!wait) throw e;
+      this.log.appendLine(`thread/start without features.multi_agent_v2: ${(e as Error).message}`);
+      res = await start(threadConfig(sub.config?.agents, undefined));
+    }
     this.thread = {
       id: res.thread.id as string,
       floor: "simple",
@@ -549,9 +632,12 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       sandbox: res.sandbox,
       subagentModel: sub.model,
       children: new Map(),
+      waits: new BackgroundWaits(),
+      backgroundMode,
     };
     this.log.appendLine(`thread started: ${this.thread.id} (sandbox ${res.sandbox?.type})`);
     this.log.appendLine(`subagents: ${sub.model ? `${sub.model} (${sub.effort})` : "inherit"}${sub.notes.length ? ` [${sub.notes.join("; ")}]` : ""}`);
+    this.log.appendLine(`subagent wait: ${wait ? `${wait.min_wait_timeout_ms / 60000} min` : "Codex default"}`);
     if (cfg.get("sandbox") === "workspace-write" && res.sandbox?.type === "readOnly") {
       this.post({ type: "note", kind: "info", text: t("note.readOnly") });
     }
@@ -560,10 +646,26 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   private async send(text: string, override: Override, forced?: TierName, useSelection = true): Promise<void> {
     if (!text.trim()) return;
-    if (this.turn) {
+    if (this.turn || this.sending) {
       void vscode.window.showInformationMessage(t("msg.busy"));
       return;
     }
+    // Mostra "Codex trabalhando" já, e não aceita um segundo envio enquanto o Codex abre a conversa:
+    // dois envios seguidos abriam duas conversas e o painel perdia a conta de qual era a atual.
+    const gen = this.generation;
+    this.sending = true;
+    this.post({ type: "busy", busy: true });
+    try {
+      await this.prepareAndSend(gen, text, override, forced, useSelection);
+    } finally {
+      if (gen === this.generation) {
+        this.sending = false;
+        if (!this.turn) this.post({ type: "busy", busy: false });
+      }
+    }
+  }
+
+  private async prepareAndSend(gen: number, text: string, override: Override, forced: TierName | undefined, useSelection: boolean): Promise<void> {
     await this.ensureServer();
     if (!this.client) return; // Codex ausente ou sem pasta: o painel já mostra o motivo
     if (this.models.length === 0) await this.refreshAccount();
@@ -571,10 +673,13 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
     const sel = forced || !useSelection ? undefined : this.selection();
     await this.ensureThread();
+    if (gen !== this.generation) return; // Nova conversa ou ■ durante a preparação
     const route = this.route(text, override, sel, forced);
     const input = text + (sel?.block ?? "");
 
     this.lastPrompt = { text, tier: route.tier };
+    this.autoInARow = 0;
+    this.limitNoted = false;
     this.pendingPlan = undefined;
     this.post({ type: "userMessage", text, route, selection: sel?.label });
     this.log.appendLine(
@@ -592,24 +697,33 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   private async executePlan(): Promise<void> {
     const p = this.pendingPlan;
-    if (!p || this.turn) return;
+    if (!p) return;
+    if (this.turn) {
+      // Uma continuação pode ter começado depois que o botão apareceu: o plano continua disponível.
+      void vscode.window.showInformationMessage(t("msg.busy"));
+      this.post({ type: "planReady", model: p.model, effort: p.effort });
+      return;
+    }
     this.pendingPlan = undefined;
     this.post({ type: "systemMessage", text: t("sys.executingPlan", { model: p.model, effort: p.effort }) });
     await this.startTurn("execute", p.tier, p.model, p.effort, executePrompt(), false);
   }
 
-  private async startTurn(kind: TurnKind, tier: TierName, model: string, effort: string, text: string, forced: boolean): Promise<void> {
+  private async startTurn(kind: TurnKind, tier: TierName, model: string, effort: string, text: string, forced: boolean, signalKind?: SignalKind): Promise<void> {
     const thread = this.thread!;
     this.turn = {
       kind,
       tier,
       model,
+      effort,
       forced,
       stats: { status: "inProgress", failedCommands: 0, failedFileChanges: 0, filesChanged: 0 },
       startTotals: thread.totals,
       modelCalls: 0,
       childStart: new Map(thread.children),
       childCalls: new Map(),
+      running: new Map(),
+      signalKind: signalKind ?? (kind === "execute" ? "execute" : "normal"),
     };
     this.post({ type: "busy", busy: true });
     try {
@@ -623,14 +737,25 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         sandboxPolicy: turnSandboxPolicy(this.cfg().get("sandbox", "workspace-write"), thread.sandbox, kind === "plan", this.canWrite(thread)),
         approvalPolicy: this.cfg().get("approvalPolicy", "on-request"),
       });
+      if (this.thread !== thread) {
+        // Nova conversa enquanto o pedido abria: sem o id ainda não dava para interromper; interrompe agora.
+        void this.client?.request("turn/interrupt", { threadId: thread.id, turnId: res.turn?.id }).catch((e) => this.log.appendLine(`interrupt: ${(e as Error).message}`));
+        return;
+      }
       if (this.turn) this.turn.id = res.turn?.id;
+      if (this.turn?.interruptRequested && this.turn.id) {
+        void this.client?.request("turn/interrupt", { threadId: thread.id, turnId: this.turn.id }).catch((e) => this.log.appendLine(`interrupt: ${(e as Error).message}`));
+      }
       thread.lastModel = model;
       // O modelo (e o cache dele) muda quando o pedido começa, então o nível da conversa sobe já aqui.
       // O planejador não conta: quem segue a conversa é o executor.
       if (kind !== "plan") this.raiseFloor(tier, [t("floor.keepsCache", { tier: tierLabel(tier) })]);
     } catch (e) {
+      if (this.thread !== thread) throw e;
       this.turn = undefined;
       this.post({ type: "busy", busy: false });
+      // Fins de comando que chegaram enquanto o pedido abria não podem ficar presos na fila.
+      if (this.finished.length) this.armFlush(2000);
       throw e;
     }
   }
@@ -643,11 +768,28 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   private async interrupt(): Promise<void> {
+    if (this.sending && !this.turn) {
+      // Ainda preparando: desiste do envio.
+      this.generation++;
+      this.sending = false;
+      this.post({ type: "busy", busy: false });
+      return;
+    }
+    if (this.turn && !this.turn.id) {
+      // O Codex ainda não devolveu o id do pedido: interrompe assim que ele chegar (startTurn).
+      this.turn.interruptRequested = true;
+      this.cancelWaits();
+      return;
+    }
     if (!this.client || !this.thread || !this.turn?.id) return;
+    this.cancelWaits();
     await this.client.request("turn/interrupt", { threadId: this.thread.id, turnId: this.turn.id });
   }
 
   newThread(): void {
+    this.cancelWaits();
+    this.generation++;
+    this.sending = false;
     const old = this.thread;
     if (old) {
       // A conversa antiga (e os subagentes dela) não pode contar como subagente da nova.
@@ -663,6 +805,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     this.pendingPlan = undefined;
     this.lastPrompt = undefined;
     this.post({ type: "reset" });
+    // O pedido da conversa antiga não manda mais eventos para o painel: o indicador precisa parar aqui.
+    this.post({ type: "busy", busy: false });
     this.postFloor();
   }
 
@@ -749,6 +893,16 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
     this.postUsage(turn);
 
+    // Comandos que seguem rodando depois de um pedido concluído viram esperas: quando terminarem, a conversa é acordada.
+    if (this.thread && turn.running.size && shouldRegisterWaits(turn.kind, status, this.thread.backgroundMode)) {
+      const origin = { tier: turn.tier, model: turn.model, effort: turn.effort, signalKind: turn.signalKind };
+      for (const [id, command] of turn.running) this.thread.waits.add(id, command, origin);
+      this.log.appendLine(`background: waiting for ${[...turn.running.values()].join(" | ")}`);
+      this.postWaiting();
+    }
+    // Comandos que terminaram durante este pedido: a continuação sai agora que ele acabou.
+    if (this.finished.length) this.armFlush(0);
+
     if (turn.kind === "plan") {
       if (status === "completed" && this.pendingPlan) {
         if (this.planConfig().autoExecute) {
@@ -764,14 +918,101 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     }
 
     // Sinais gratuitos: sobe o nível da conversa para os próximos pedidos.
-    const signals = escalationSignals(turn.stats, signalsForTurn(this.signalConfig(), turn.kind));
+    const signals = escalationSignals(turn.stats, signalsForTurn(this.signalConfig(), turn.kind === "continue" ? turn.signalKind : turn.kind));
     const up = nextTier(turn.tier);
     if (signals.length && up && this.raiseFloor(up, signals)) {
       this.post({ type: "note", kind: "info", text: t("note.escalated", { tier: tierLabel(up), reasons: signals.join("; ") }) });
     }
 
+    if (turn.kind === "continue") {
+      // "Tentar no nível acima" repetiria o último pedido da pessoa, não a continuação.
+      this.post({ type: "turnDone", status, error: turnInfo.error?.message, canEscalate: false });
+      if (shouldNotifyDone(status, this.thread?.waits.pending().length ?? 0, !!this.view?.visible)) {
+        void vscode.window.showInformationMessage(t("msg.taskDone"));
+      }
+      return;
+    }
     const next = this.lastPrompt && nextTier(this.lastPrompt.tier);
     this.post({ type: "turnDone", status, error: turnInfo.error?.message, canEscalate: status === "failed" && !!next, next });
+  }
+
+  // ---------- Comandos em segundo plano ----------
+
+  private postWaiting(): void {
+    this.post({ type: "waiting", commands: (this.thread?.waits.pending() ?? []).map(displayCommand) });
+  }
+
+  /** Um comando terminou. Se ele estava sendo esperado, junta com os que terminarem nos próximos 2 s. */
+  private onBackgroundFinished(item: Json): boolean {
+    const r = this.thread?.waits.finish(item.id, item);
+    if (!r) return false;
+    this.log.appendLine(`background: finished ${r.done.command} (exit ${r.done.exitCode ?? "?"})`);
+    this.finished.push(r);
+    this.postWaiting();
+    if (!this.turn) this.armFlush(2000);
+    return true;
+  }
+
+  private armFlush(ms: number): void {
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = undefined;
+      void this.flushFinished().catch((e) => this.fail(e));
+    }, ms);
+  }
+
+  private async flushFinished(): Promise<void> {
+    // Com um pedido em andamento, espera: o fim dele chama de novo.
+    if (this.turn || !this.finished.length) return;
+    const batch = this.finished.splice(0);
+    const done = batch.map((b) => b.done);
+    const origin = batch[batch.length - 1].origin;
+    const mode = this.thread?.backgroundMode ?? "off";
+    const longest = Math.max(0, ...done.map((d) => d.durationMs ?? 0));
+    const action = nextAction(mode, this.autoInARow, longest);
+    if (action === "continue") {
+      this.autoInARow++;
+      await this.continueWith(done, origin);
+    } else if (action === "notify") {
+      this.notified = { done: [...(this.notified?.done ?? []), ...done], origin };
+      const commands = done.map((d) => `${displayCommand(d.command)} (${d.exitCode ?? "?"})`).join(", ");
+      const details = done.map((d) => outputTail(d.output, 8, 800)).filter(Boolean).join("\n\n");
+      this.post({ type: "backgroundNotify", text: t("note.backgroundNotify", { commands }), details });
+      if (mode === "continue" && this.autoInARow >= 5 && !this.limitNoted) {
+        this.limitNoted = true;
+        this.post({ type: "note", kind: "info", text: t("note.autoLimit", { n: this.autoInARow }) });
+      }
+    }
+  }
+
+  private async continueWith(done: FinishedCommand[], origin: WaitOrigin): Promise<void> {
+    if (!this.thread || !this.client) return;
+    this.post({ type: "backgroundNotifyDone" });
+    this.post({ type: "systemMessage", text: t("sys.backgroundDone", { model: origin.model }) });
+    await this.startTurn("continue", origin.tier, origin.model, origin.effort, continuationPrompt(done), false, origin.signalKind);
+  }
+
+  private async continueNotified(): Promise<void> {
+    const n = this.notified;
+    if (!n) return;
+    if (this.turn) {
+      // O botão Continuar continua na tela; o resultado guardado não muda.
+      void vscode.window.showInformationMessage(t("msg.busy"));
+      return;
+    }
+    this.notified = undefined;
+    await this.continueWith(n.done, n.origin);
+  }
+
+  /** Para de esperar (o comando continua rodando): Cancelar, Nova conversa ou interromper. */
+  private cancelWaits(): void {
+    this.thread?.waits.cancelAll();
+    this.finished = [];
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    this.notified = undefined;
+    this.post({ type: "backgroundNotifyDone" });
+    this.postWaiting();
   }
 
   private postUsage(turn: TurnState): void {
@@ -796,13 +1037,17 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         if (done) this.post({ type: "agentDone", itemId: item.id, text: item.text });
         break;
       case "commandExecution":
+        if (!done && isBackgroundCandidate(item)) this.turn?.running.set(item.id, String(item.command ?? ""));
         if (done) {
+          this.turn?.running.delete(item.id);
+          // Um comando esperado de um pedido anterior não conta nos sinais do pedido atual.
+          const waited = this.onBackgroundFinished(item);
           const failed = item.status === "failed" || (typeof item.exitCode === "number" && item.exitCode !== 0);
-          if (stats) trackCommand(stats, failed);
+          if (stats && !waited) trackCommand(stats, failed);
           const out = String(item.aggregatedOutput ?? "").trimEnd();
-          this.post({ type: "tool", itemId: item.id, title: `$ ${item.command}`, detail: t("tool.exitCode", { code: item.exitCode ?? "?" }), body: out.slice(-2000), failed });
+          this.post({ type: "tool", itemId: item.id, title: `$ ${displayCommand(String(item.command ?? ""))}`, detail: t("tool.exitCode", { code: item.exitCode ?? "?" }), body: out.slice(-2000), failed });
         } else {
-          this.post({ type: "tool", itemId: item.id, title: `$ ${item.command}`, detail: t("tool.running") });
+          this.post({ type: "tool", itemId: item.id, title: `$ ${displayCommand(String(item.command ?? ""))}`, detail: t("tool.running") });
         }
         break;
       case "fileChange":
@@ -877,13 +1122,17 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     <span id="floor" class="floor chip"></span>
     <span class="spacer"></span>
     <span id="status-dot" class="status-dot hidden" role="status"></span>
-    <button id="new" class="chip-btn" title="${esc(t("ui.newTitle"))}">＋ ${esc(t("ui.new"))}</button>
+    <button id="new" class="chip-btn" title="${esc(t("ui.newTitle"))}"><span aria-hidden="true">＋</span> ${esc(t("ui.new"))}</button>
   </header>
   <div id="status" class="status"></div>
   <div id="status-actions" class="status-actions"></div>
   <main id="log"></main>
   <footer>
     <div id="working" class="working hidden"><span class="spinner"></span><span id="working-text"></span></div>
+    <div id="waiting" class="waiting hidden" role="status">
+      <span id="waiting-text"></span>
+      <button id="cancel-wait" class="link" title="${esc(t("ui.cancelWaitTitle"))}">${esc(t("ui.cancelWait"))}</button>
+    </div>
     <div class="composer">
       <div id="preview" class="preview"></div>
       <textarea id="input" rows="3" placeholder="${esc(t("ui.placeholder"))}"></textarea>
@@ -899,7 +1148,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
           <option value="plan">${esc(t("ui.plan"))}</option>${tiers}
         </select>
         <span class="end">
-          <button id="editor" class="chip-btn toggle" aria-pressed="true" title="${esc(t("ui.editorTitle"))}">◎ ${esc(t("ui.editor"))}</button>
+          <button id="editor" class="chip-btn toggle" aria-pressed="true" title="${esc(t("ui.editorTitle"))}"><span aria-hidden="true">◎</span> ${esc(t("ui.editor"))}</button>
           <button id="send" class="round" title="${esc(t("ui.sendTitle"))}" aria-label="${esc(t("ui.send"))}">↑</button>
         </span>
       </div>
