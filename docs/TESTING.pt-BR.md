@@ -164,12 +164,12 @@ Testes descartáveis falando direto com o `codex app-server`, com `gpt-6.1-sol`:
 | Subagente rodando um comando de ~3 min, modelo principal esperando | o modelo pediu esperas de 60 s: 3 esperas (2 estouraram) e 1 mensagem cobrando o subagente · **6 chamadas** | `features.multi_agent_v2.min_wait_timeout_ms` = 5 min: o modelo pediu 300 s, 1 espera que acabou quando o subagente terminou · **3 chamadas** |
 | Comando de 2 min | (medido numa execução real) 4 consultas a cada 20 s, ~141 mil tokens relidos | o modelo iniciou o comando e encerrou o pedido (2 chamadas); **0 chamadas** durante a espera; o Codex enviou `item/completed` com código 0 e a saída inteira depois do fim do pedido; o pedido de continuação respondeu certo (2 chamadas; 1 com a saída já no texto) |
 
-Roteiro manual (pacote 1.2.0): pendente.
+Roteiro manual (22/11/2026, pacote 1.2.0, depois das correções do teste manual abaixo), conferido pelos registros do SmartShift e do Codex:
 
 | # | Conferência | Esperado | Resultado |
 |---|---|---|---|
-| 1 | Pedido: rode `python -c "import time; time.sleep(120); print('ok')"` | O pedido acaba com o comando rodando, aparece a faixa de espera, ~2 min depois a continuação chega sozinha e responde "ok" no mesmo modelo. Numa barra lateral estreita a faixa quebra a linha | |
-| 2 | O mesmo pedido, **Cancelar** na faixa | Nada é aberto quando o comando termina | |
+| 1 | Pedido: rode `python -c "import time; time.sleep(120); print('ok')"` | O pedido acaba com o comando rodando, aparece a faixa de espera, ~2 min depois a continuação chega sozinha e responde "ok" no mesmo modelo. Numa barra lateral estreita a faixa quebra a linha | ✅ o pedido terminou em 32 s com o comando rodando ("still running"); a espera foi registrada; quando o comando terminou, a continuação abriu sozinha no `gpt-6-luna` e respondeu "printed `ok`" em 1 chamada |
+| 2 | O mesmo pedido, **Cancelar** na faixa | Nada é aberto quando o comando termina | ⚠️ o pedido foi interrompido com ■ antes de terminar, e nada foi aberto; o botão **Cancelar** da faixa não chegou a ser usado |
 | 3 | O mesmo pedido, **Nova conversa** durante a espera | Nada é aberto | |
 | 4 | `backgroundCommands: notify` | Aviso com **Continuar**; o clique abre a continuação | |
 | 5 | Pedido com subagente ("use um subagente para rodar o comando acima") | `wait_agent` com 600000 e uma espera só no log do Codex; subagentes na linha de uso | |
