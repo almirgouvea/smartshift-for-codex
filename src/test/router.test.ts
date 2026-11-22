@@ -306,7 +306,13 @@ test("eventos de outra conversa durante o pedido são do subagente", () => {
   assert.equal(subagentEvent("thread/status/changed", "child", "main", false, "active"), "ignore");
   assert.equal(subagentEvent("turn/completed", "main", "main", true), "main");
   assert.equal(subagentEvent("error", undefined, "main", true), "main");
-  assert.equal(subagentEvent("item/completed", "x", undefined, false), "main");
+});
+
+test("sem conversa atual (depois de Nova conversa), eventos de conversas antigas não aparecem", () => {
+  assert.equal(subagentEvent("item/completed", "x", undefined, false), "ignore");
+  assert.equal(subagentEvent("item/agentMessage/delta", "x", undefined, true), "ignore");
+  // Eventos sem conversa (conta, login) continuam chegando.
+  assert.equal(subagentEvent("account/updated", undefined, undefined, false), "main");
 });
 
 test("planejamento com explorador pede um subagente", () => {

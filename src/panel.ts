@@ -143,6 +143,10 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private lastStatus?: Json;
   /** Conversas abandonadas por "nova conversa" e os subagentes delas: os eventos delas são ignorados. */
   private readonly retired = new Set<string>();
+  /** Um pedido está sendo preparado (servidor, conta, conversa): o Codex pode levar mais de um minuto para abrir. */
+  private sending = false;
+  /** Muda a cada Nova conversa: um pedido em preparo de uma conversa anterior desiste. */
+  private generation = 0;
   /** Resultado de windowsSandbox/readiness (undefined = ainda não conferido ou fora do Windows). */
   private windowsSandboxReady?: boolean;
   /** Comandos em segundo plano que terminaram e ainda não viraram pedido (juntados por 2 s). */
@@ -611,10 +615,26 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   private async send(text: string, override: Override, forced?: TierName, useSelection = true): Promise<void> {
     if (!text.trim()) return;
-    if (this.turn) {
+    if (this.turn || this.sending) {
       void vscode.window.showInformationMessage(t("msg.busy"));
       return;
     }
+    // Mostra "Codex trabalhando" já, e não aceita um segundo envio enquanto o Codex abre a conversa:
+    // dois envios seguidos abriam duas conversas e o painel perdia a conta de qual era a atual.
+    const gen = this.generation;
+    this.sending = true;
+    this.post({ type: "busy", busy: true });
+    try {
+      await this.prepareAndSend(gen, text, override, forced, useSelection);
+    } finally {
+      if (gen === this.generation) {
+        this.sending = false;
+        if (!this.turn) this.post({ type: "busy", busy: false });
+      }
+    }
+  }
+
+  private async prepareAndSend(gen: number, text: string, override: Override, forced: TierName | undefined, useSelection: boolean): Promise<void> {
     await this.ensureServer();
     if (!this.client) return; // Codex ausente ou sem pasta: o painel já mostra o motivo
     if (this.models.length === 0) await this.refreshAccount();
@@ -622,6 +642,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
     const sel = forced || !useSelection ? undefined : this.selection();
     await this.ensureThread();
+    if (gen !== this.generation) return; // Nova conversa ou ■ durante a preparação
     const route = this.route(text, override, sel, forced);
     const input = text + (sel?.block ?? "");
 
@@ -684,12 +705,18 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         sandboxPolicy: turnSandboxPolicy(this.cfg().get("sandbox", "workspace-write"), thread.sandbox, kind === "plan", this.canWrite(thread)),
         approvalPolicy: this.cfg().get("approvalPolicy", "on-request"),
       });
+      if (this.thread !== thread) {
+        // Nova conversa enquanto o pedido abria: sem o id ainda não dava para interromper; interrompe agora.
+        void this.client?.request("turn/interrupt", { threadId: thread.id, turnId: res.turn?.id }).catch((e) => this.log.appendLine(`interrupt: ${(e as Error).message}`));
+        return;
+      }
       if (this.turn) this.turn.id = res.turn?.id;
       thread.lastModel = model;
       // O modelo (e o cache dele) muda quando o pedido começa, então o nível da conversa sobe já aqui.
       // O planejador não conta: quem segue a conversa é o executor.
       if (kind !== "plan") this.raiseFloor(tier, [t("floor.keepsCache", { tier: tierLabel(tier) })]);
     } catch (e) {
+      if (this.thread !== thread) throw e;
       this.turn = undefined;
       this.post({ type: "busy", busy: false });
       // Fins de comando que chegaram enquanto o pedido abria não podem ficar presos na fila.
@@ -706,6 +733,13 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   }
 
   private async interrupt(): Promise<void> {
+    if (this.sending && !this.turn) {
+      // Ainda preparando: desiste do envio.
+      this.generation++;
+      this.sending = false;
+      this.post({ type: "busy", busy: false });
+      return;
+    }
     if (!this.client || !this.thread || !this.turn?.id) return;
     this.cancelWaits();
     await this.client.request("turn/interrupt", { threadId: this.thread.id, turnId: this.turn.id });
@@ -713,6 +747,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   newThread(): void {
     this.cancelWaits();
+    this.generation++;
+    this.sending = false;
     const old = this.thread;
     if (old) {
       // A conversa antiga (e os subagentes dela) não pode contar como subagente da nova.
@@ -728,6 +764,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     this.pendingPlan = undefined;
     this.lastPrompt = undefined;
     this.post({ type: "reset" });
+    // O pedido da conversa antiga não manda mais eventos para o painel: o indicador precisa parar aqui.
+    this.post({ type: "busy", busy: false });
     this.postFloor();
   }
 

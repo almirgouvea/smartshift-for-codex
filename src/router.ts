@@ -391,7 +391,9 @@ export function subagentEvent(
   retired?: ReadonlySet<string>,
 ): SubagentEvent {
   if (threadId && retired?.has(threadId)) return "ignore";
-  if (!threadId || !mainThreadId || threadId === mainThreadId) return "main";
+  if (!threadId || threadId === mainThreadId) return "main";
+  // Sem conversa atual (Nova conversa, reinício): o evento é de uma conversa que o painel não mostra mais.
+  if (!mainThreadId) return "ignore";
   if (method === "thread/tokenUsage/updated") return "usage";
   if (turnActive && method === "thread/status/changed" && statusType === "active") return "active";
   return "ignore";

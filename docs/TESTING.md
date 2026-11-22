@@ -20,7 +20,7 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 64 tests:
+`npm test` runs 65 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
@@ -186,6 +186,9 @@ Manual checklist (package 1.2.0): pending.
 | 0.2.3 | 935k tokens on a medium request because of per-second polling | Windows instruction to wait longer for commands, plus a model-call counter |
 | 0.2.4 | Going up to complex after executing a large plan | When executing a plan, the number of files doesn't raise the tier |
 | 0.2.5 | Cache-loss warning hidden in a tooltip | Warnings shown in yellow in the preview |
+| 1.2.0 (manual test) | Codex took over a minute to open the first request and the panel showed nothing; the request was sent twice, two conversations opened and the panel lost track of the current one | "Codex working" shows right away and a second send waits for the first |
+| 1.2.0 (manual test) | **New** while the request was still opening: the request kept running, "Codex working" stayed on and the old conversation's messages showed up in the new one | The request is interrupted as soon as Codex answers, the indicator stops, and events from old conversations are ignored |
+| 1.2.0 (manual test) | The subagent also followed "end the request and wait to be woken", so its result was lost; with the first fix, `gpt-6-luna` started ending the request without waiting for the subagent | The instruction applies only to shell commands started by the main agent: it waits for subagents with `wait_agent`, and subagents always wait for their own commands. Checked: subagent waited the full 2 min command, main agent answered "ok" in one request |
 
 ## Not yet tested manually
 

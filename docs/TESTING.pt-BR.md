@@ -20,7 +20,7 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 64 testes:
+`npm test` roda 65 testes:
 
 - **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
@@ -186,6 +186,9 @@ Roteiro manual (pacote 1.2.0): pendente.
 | 0.2.3 | 935 mil tokens num pedido médio por consultas a cada segundo | Instrução no Windows para esperar mais pelos comandos, e contador de chamadas ao modelo |
 | 0.2.4 | Subir para complexa depois de executar um plano grande | Ao executar um plano, a quantidade de arquivos não sobe o nível |
 | 0.2.5 | Aviso de perda de cache escondido no tooltip | Avisos visíveis em amarelo na prévia |
+| 1.2.0 (teste manual) | O Codex levou mais de um minuto para abrir o primeiro pedido e o painel não mostrava nada; o pedido foi enviado duas vezes, abriram duas conversas e o painel perdeu a conta de qual era a atual | "Codex trabalhando" aparece na hora, e um segundo envio espera o primeiro |
+| 1.2.0 (teste manual) | **Nova conversa** com o pedido ainda abrindo: o pedido continuou, o "Codex trabalhando" ficou na tela e as mensagens da conversa antiga apareceram na nova | O pedido é interrompido assim que o Codex responde, o indicador para e eventos de conversas antigas são ignorados |
+| 1.2.0 (teste manual) | O subagente também seguiu "encerre o pedido e espere ser acordado", e o resultado se perdeu; com a primeira correção, o `gpt-6-luna` passou a encerrar o pedido sem esperar o subagente | A instrução vale só para comandos de terminal do agente principal: ele espera os subagentes com `wait_agent`, e os subagentes sempre esperam os próprios comandos. Conferido: o subagente esperou o comando de 2 min inteiro e o principal respondeu "ok" num pedido só |
 
 ## Ainda não testado manualmente
 

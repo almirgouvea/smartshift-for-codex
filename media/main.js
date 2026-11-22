@@ -157,7 +157,9 @@
         );
         preview.title = routeDetails(m.route);
         break;
-      case "busy":
+      case "busy": {
+        // O painel avisa "ocupado" ao preparar o envio e de novo quando o pedido abre: o relógio continua.
+        const was = busy;
         busy = m.busy;
         sendBtn.textContent = busy ? "■" : "↑";
         sendBtn.title = busy ? t("ui.stop") : t("ui.sendTitle");
@@ -166,12 +168,15 @@
         $("working").classList.toggle("hidden", !m.busy);
         clearInterval(workingTimer);
         if (m.busy) {
-          workingStart = Date.now();
-          activity = t("activity.starting");
+          if (!was) {
+            workingStart = Date.now();
+            activity = t("activity.starting");
+          }
           renderWorking();
           workingTimer = setInterval(renderWorking, 1000);
         }
         break;
+      }
       case "activity":
         activity = m.text;
         renderWorking();
