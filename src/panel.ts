@@ -10,7 +10,6 @@ import {
   classify,
   combineUsage,
   decide,
-  defaultWindowsInstructions,
   trackCommand,
   escalationSignals,
   recordSubagentUsage,
@@ -37,6 +36,7 @@ import {
   toTierName,
   TurnStats,
 } from "./router";
+import { composeInstructions, subagentWaitConfig, threadConfig, toBackgroundMode } from "./waiting";
 
 const DEFAULT_TIERS: Record<TierName, Tier> = {
   simple: { model: "gpt-6-luna", effort: "low" },
@@ -530,18 +530,29 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private async ensureThread(): Promise<ThreadState> {
     if (this.thread) return this.thread;
     const cfg = this.cfg();
-    // null = automático (instrução contra consultas de 1 s no Windows); "" desliga.
+    // null = automático (instrução contra consultas de 1 s no Windows); "" desliga. A de comandos em segundo plano é somada.
     const custom = cfg.get<string | null>("developerInstructions", null);
-    const developerInstructions = custom ?? (process.platform === "win32" ? defaultWindowsInstructions() : "");
+    const developerInstructions = composeInstructions(custom, process.platform, toBackgroundMode(cfg.get("backgroundCommands", "continue")));
     // Subagentes rodam no modelo de um nível (padrão: simples). Só dá para definir ao abrir a conversa.
     const sub = subagentSetup(toSubagentChoice(cfg.get("subagentTier", "simple")), this.routerConfig().tiers, this.models);
-    const res = await this.client!.request("thread/start", {
-      cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null,
-      sandbox: cfg.get("sandbox", "workspace-write"),
-      approvalPolicy: cfg.get("approvalPolicy", "on-request"),
-      developerInstructions: developerInstructions || null,
-      ...(sub.config ? { config: sub.config } : {}),
-    });
+    const wait = subagentWaitConfig(cfg.get("subagentWaitMinutes", 10));
+    const start = (config: Record<string, unknown> | undefined) =>
+      this.client!.request("thread/start", {
+        cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null,
+        sandbox: cfg.get("sandbox", "workspace-write"),
+        approvalPolicy: cfg.get("approvalPolicy", "on-request"),
+        developerInstructions: developerInstructions || null,
+        ...(config ? { config } : {}),
+      });
+    let res: Json;
+    try {
+      res = await start(threadConfig(sub.config?.agents, wait));
+    } catch (e) {
+      // Um Codex que não conheça o prazo dos subagentes não pode impedir a conversa de abrir.
+      if (!wait) throw e;
+      this.log.appendLine(`thread/start without features.multi_agent_v2: ${(e as Error).message}`);
+      res = await start(threadConfig(sub.config?.agents, undefined));
+    }
     this.thread = {
       id: res.thread.id as string,
       floor: "simple",
@@ -552,6 +563,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     };
     this.log.appendLine(`thread started: ${this.thread.id} (sandbox ${res.sandbox?.type})`);
     this.log.appendLine(`subagents: ${sub.model ? `${sub.model} (${sub.effort})` : "inherit"}${sub.notes.length ? ` [${sub.notes.join("; ")}]` : ""}`);
+    this.log.appendLine(`subagent wait: ${wait ? `${wait.min_wait_timeout_ms / 60000} min` : "Codex default"}`);
     if (cfg.get("sandbox") === "workspace-write" && res.sandbox?.type === "readOnly") {
       this.post({ type: "note", kind: "info", text: t("note.readOnly") });
     }

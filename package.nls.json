@@ -21,5 +21,10 @@
   "cfg.subagentTier.medium": "Model of the medium tier",
   "cfg.subagentTier.complex": "Model of the complex tier",
   "cfg.subagentTier.inherit": "Same model as the conversation (Codex default)",
+  "cfg.subagentWaitMinutes": "Minimum time, in minutes, that the main model waits for a subagent before waking up to check on it. The wait ends as soon as the subagent finishes, so a long wait doesn't delay anything: it only saves model calls. `0` keeps the Codex default. Applies to new conversations.",
+  "cfg.backgroundCommands": "What happens when a long command keeps running after the request ends. The model is told to end the request instead of checking the command over and over; SmartShift watches the command without using the model. Applies to new conversations.",
+  "cfg.backgroundCommands.continue": "When the command finishes, start a new request with its result automatically (default)",
+  "cfg.backgroundCommands.notify": "When the command finishes, show its result with a Continue button",
+  "cfg.backgroundCommands.off": "Off: Codex waits for commands the usual way",
   "cfg.planExecute.explorer": "**Experimental.** The planner delegates reading the project files to one subagent (see `smartShift.subagentTier`) and plans from its summary."
 }

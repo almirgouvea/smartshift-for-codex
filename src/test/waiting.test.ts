@@ -8,6 +8,7 @@ import {
   isBackgroundCandidate,
   nextAction,
   subagentWaitConfig,
+  threadConfig,
   toBackgroundMode,
   WaitOrigin,
 } from "../waiting";
@@ -100,4 +101,13 @@ test("limite de continuações automáticas seguidas", () => {
   assert.equal(nextAction("continue", 5), "notify");
   assert.equal(nextAction("notify", 0), "notify");
   assert.equal(nextAction("off", 0), "none");
+});
+
+test("config da conversa junta subagentes e prazo, e some quando não há nada", () => {
+  const agents = { default_subagent_model: "m", default_subagent_reasoning_effort: "low" };
+  const w = subagentWaitConfig(10)!;
+  assert.equal(threadConfig(undefined, undefined), undefined);
+  assert.deepEqual(threadConfig(agents, undefined), { agents });
+  assert.deepEqual(threadConfig(undefined, w), { features: { multi_agent_v2: w } });
+  assert.deepEqual(threadConfig(agents, w), { agents, features: { multi_agent_v2: w } });
 });

@@ -2,7 +2,7 @@
 // Lógica pura (sem VS Code), para poder ser testada isolada.
 
 import { t } from "./i18n";
-import { TierName } from "./router";
+import { defaultWindowsInstructions, TierName } from "./router";
 
 const MINUTE = 60_000;
 const MAX_WAIT_MINUTES = 30;
@@ -43,7 +43,7 @@ export function toBackgroundMode(value: unknown): BackgroundMode {
  * a de comandos em segundo plano é somada mesmo à personalizada, senão a função para sem aviso.
  */
 export function composeInstructions(custom: string | null, platform: string, mode: BackgroundMode): string {
-  const base = custom ?? (platform === "win32" ? t("prompt.windows") : "");
+  const base = custom ?? (platform === "win32" ? defaultWindowsInstructions() : "");
   if (mode === "off") return base;
   return base ? `${base}\n\n${t("prompt.background")}` : t("prompt.background");
 }
