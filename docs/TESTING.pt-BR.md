@@ -20,7 +20,7 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 71 testes:
+`npm test` roda 76 testes:
 
 - **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
@@ -174,6 +174,25 @@ Roteiro manual (22/11/2026, pacote 1.2.0, depois das correções do teste manual
 | 4 | `backgroundCommands: notify` | Aviso com **Continuar**; o clique abre a continuação | ✅ o aviso apareceu quando o comando terminou (2 min depois de começar); o clique abriu a continuação, que respondeu "printed `ok`" em 1 chamada, 16,5 mil tokens, 99% do cache |
 | 5 | Pedido com subagente ("use um subagente para rodar o comando acima") | `wait_agent` com 600000 e uma espera só no log do Codex; subagentes na linha de uso | ✅ uma espera só (`wait_agent` de 1800000: o modelo pediu o máximo); o subagente esperou o comando inteiro e o principal respondeu "imprimiu `ok`" num pedido só |
 | 6 | Comando curto (`dir`) | Nenhuma faixa, nenhuma continuação | ✅ com `sleep(10)`: o modelo esperou, sem faixa nem continuação, 2 chamadas |
+
+### 9. Histórico de conversas (22/11/2026, codex-cli 0.169)
+
+Script descartável contra o `codex app-server`, sem chamadas a modelo:
+- `thread/list` com `cwd` devolve as conversas da pasta, da mais recente para a mais antiga, com `nextCursor`. Funciona com `c:\` e `C:\`. Cada uma traz `updatedAt`, `model`, `reasoningEffort`, `name` (vazio nas nossas) e `preview` (a primeira mensagem). Subagentes não aparecem.
+- `thread/turns/list` com `itemsView: "summary"` devolve a mensagem da pessoa (texto em `content[]`) e as respostas de cada pedido, do mais novo para o mais antigo, com cursor para os anteriores.
+- `thread/resume` aceita `developerInstructions` e `config` como o `thread/start`. Sem `sandbox`, a conversa voltou só leitura, por isso o SmartShift sempre envia.
+
+Roteiro manual (pacote 1.3.0): pendente.
+
+| # | Conferência | Esperado | Resultado |
+|---|---|---|---|
+| 1 | 🕘 | As conversas da pasta com título, data e modelo; a aberta marcada como "atual" | |
+| 2 | Escolher uma conversa antiga e perguntar "o que fizemos aqui?" | "Conversa retomada", as mensagens dela e o nível certo; a resposta usa o contexto dela | |
+| 3 | **Carregar mensagens anteriores** numa conversa com mais de 20 pedidos | As mensagens antigas aparecem acima e a posição de leitura fica | |
+| 4 | Retomar a conversa que acabou de ser deixada com ＋ New | As mensagens dela e as respostas novas aparecem | |
+| 5 | Retomar uma conversa que teve plano | A instrução de planejamento não aparece na mensagem | |
+| 6 | "Pedir aprovação", pedir para criar um arquivo na conversa retomada | O arquivo é criado depois da aprovação | |
+| 7 | **Carregar mais…** numa pasta com mais de 20 conversas | As próximas 20 aparecem na mesma caixa | |
 
 ## Problemas encontrados e corrigidos
 

@@ -79,6 +79,7 @@ No painel:
   - **Editor:** envia junto o trecho selecionado no editor. Clique para desligar.
   - **Botão redondo:** envia. Durante um pedido, interrompe.
 - Um botão repete o último pedido **um nível acima**.
+- **🕘 Histórico** (ou **SmartShift: Histórico de conversas**) lista as conversas desta pasta, do SmartShift e do chat oficial do Codex, na caixa de busca do VS Code: título, data e modelo, de 20 em 20. Escolha uma para continuar nela: o painel mostra as últimas 20 trocas (**Carregar mensagens anteriores** para mais), o nível volta pelo último modelo usado, mantendo o cache, e a conversa passa a usar as configurações do SmartShift a partir do próximo pedido.
 - Comandos e alterações de arquivo que precisem de aprovação abrem uma janela com **Permitir / Permitir nesta sessão / Negar**.
 
 ## Níveis padrão
@@ -133,7 +134,7 @@ No Windows, o Codex só consegue editar arquivos (`workspace-write`) depois que 
 ## Limitações
 
 - O classificador usa regras fixas, sem modelo, e as palavras-chave são em português e inglês.
-- O histórico do painel não é reaberto ao reiniciar o VS Code. A conversa continua disponível no chat oficial do Codex.
+- Uma conversa retomada mostra só as mensagens dos pedidos anteriores, sem os comandos e as alterações de arquivos. Não deixe a mesma conversa aberta no chat oficial do Codex ao mesmo tempo.
 - Pedidos do servidor além de aprovar comandos e arquivos (perguntas ao usuário, elicitação de MCP) são recusados.
 - Sem anexar imagens.
 - As esperas de comandos em segundo plano ficam na memória: fechar o VS Code as perde, e **Cancelar** não para o comando em si.
