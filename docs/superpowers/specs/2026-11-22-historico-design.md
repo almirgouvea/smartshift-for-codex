@@ -71,7 +71,7 @@ Script descartável: `scratchpad/spike_hist.py`.
 
 **Busca:** `thread/list` com:
 - `cwd` = a pasta aberta;
-- `limit: 50`;
+- `limit: 20` (20 conversas por página, para a lista abrir rápido);
 - `sortKey: "updated_at"`, que o esquema do Codex 0.169 aceita, para ordenar pela última atualização.
 
 **Cada item da lista:**
