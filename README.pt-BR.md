@@ -63,6 +63,11 @@ Toda a decisão é local: regras sobre o texto do pedido e eventos que o Codex j
    - mexer em 8 ou mais arquivos. Ao executar um plano, isso não conta, porque o tamanho já estava previsto.
 5. **Modelos da sua conta.** O modelo configurado é conferido contra os modelos da sua conta. Se não existir, o SmartShift usa o padrão do Codex e avisa na prévia. Se o esforço não for suportado, usa o esforço padrão do modelo.
 6. **Subagentes.** Quando você pede ao Codex para usar um subagente ("use um subagente para rodar os testes"), ele roda no modelo do nível de `smartShift.subagentTier` (padrão: *simples*), e os tokens dele entram no uso do pedido. Subagentes começam sem cache, por isso o Codex não os cria sozinho: num teste medido, delegar um comando custou 110 mil tokens, contra 32 mil sem subagente. Eles compensam quando a tarefa gera muita saída que a conversa principal não precisa guardar.
+7. **Esperar sem gastar tokens.** Normalmente o Codex acorda o modelo a cada 10 a 60 segundos para ver se um subagente ou um comando longo terminou, e cada consulta relê a conversa inteira (nas execuções medidas, 4 a 5 consultas relendo de 86 mil a 141 mil tokens). O SmartShift tira essas consultas:
+   - **Subagentes:** o modelo principal espera pelo menos `smartShift.subagentWaitMinutes` (padrão 10). A espera termina assim que o subagente acaba, então ele acorda uma vez, já com o resultado.
+   - **Comandos longos:** o modelo é orientado a encerrar o pedido enquanto um build ou teste ainda roda. O SmartShift acompanha o comando sem usar o modelo e, quando ele termina, abre um novo pedido na mesma conversa com o código de saída e o fim da saída, no mesmo modelo (para manter o cache). Enquanto espera, uma faixa acima da caixa de texto mostra o comando e um botão **Cancelar**. Com `smartShift.backgroundCommands: notify`, mostra o resultado com um botão **Continuar** no lugar.
+   - Depois de 5 continuações automáticas seguidas sem uma mensagem sua, a próxima espera o seu clique. **Cancelar**, **Nova conversa** e ■ param as esperas; o comando em si continua rodando. Se o VS Code fechar, a espera se perde.
+   - A ideia de acordar a conversa de fora do Codex vem do [Tim-1e/codex-exec-completion-wake](https://github.com/Tim-1e/codex-exec-completion-wake).
 
 No painel:
 
@@ -110,6 +115,8 @@ Nas configurações, os níveis usam as chaves em inglês. Os nomes antigos (`si
 | `smartShift.tiers` | Modelo e esforço de cada nível |
 | `smartShift.planExecute` | `when`: `complex` ou `never`. `planner`: quem planeja. `executor`: nível que executa. `autoExecute`: executar sem confirmar. `explorer` (experimental): o planejador delega a leitura dos arquivos a um subagente |
 | `smartShift.subagentTier` | Nível cujo modelo os subagentes usam: `simple` (padrão), `medium`, `complex` ou `inherit` (o mesmo modelo da conversa) |
+| `smartShift.subagentWaitMinutes` | Tempo mínimo que o modelo principal espera um subagente antes de conferir (padrão `10`, `0` = padrão do Codex) |
+| `smartShift.backgroundCommands` | Quando um comando longo passa do fim do pedido: `continue` (abre um novo pedido com o resultado, padrão), `notify` (mostra o resultado com um botão **Continuar**) ou `off` |
 | `smartShift.signals` | Limites que sobem o nível da conversa (`0` desliga) |
 | `smartShift.developerInstructions` | Instruções extras para o Codex em cada conversa nova. Padrão no Windows: esperar mais pelos comandos em vez de consultar a cada segundo (cada consulta reenvia o histórico). `""` desliga |
 | `smartShift.thresholds` | Pontos mínimos de cada nível (`{ "medium": 2, "complex": 5 }`) |
@@ -129,6 +136,7 @@ No Windows, o Codex só consegue editar arquivos (`workspace-write`) depois que 
 - O histórico do painel não é reaberto ao reiniciar o VS Code. A conversa continua disponível no chat oficial do Codex.
 - Pedidos do servidor além de aprovar comandos e arquivos (perguntas ao usuário, elicitação de MCP) são recusados.
 - Sem anexar imagens.
+- As esperas de comandos em segundo plano ficam na memória: fechar o VS Code as perde, e **Cancelar** não para o comando em si.
 
 ## Desenvolvimento
 

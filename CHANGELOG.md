@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Waiting without spending tokens. Subagents: the main model waits at least `smartShift.subagentWaitMinutes` (default 10) instead of waking every 10 to 60 seconds; the wait ends as soon as the subagent finishes. In a measured test, the main model went from 6 calls to 3.
+- Long commands: Codex is told to end the request while a build or test keeps running. SmartShift watches the command without the model and, when it finishes, continues the conversation on its own with the exit code and the end of the output (`smartShift.backgroundCommands`: `continue`, `notify` or `off`). A strip above the text box shows what is being waited for, with **Cancel**. At most 5 automatic continuations in a row.
+- Notification when an automatic continuation finishes and the panel isn't visible.
+- Idea credit: [Tim-1e/codex-exec-completion-wake](https://github.com/Tim-1e/codex-exec-completion-wake).
+
 ## 1.1.0
 
 - Codex subagents run on the model of a tier you choose (`smartShift.subagentTier`, default `simple`) instead of the conversation's model. Codex creates subagents when you ask for them, for example "use a subagent to run the tests".

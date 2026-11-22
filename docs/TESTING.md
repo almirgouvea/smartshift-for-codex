@@ -20,11 +20,12 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 44 tests:
+`npm test` runs 62 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
 - **Codex discovery** (`src/test/codexLocator.test.ts`): configured path, PATH, official extension in portable VS Code, Codex missing.
+- **Waiting** (`src/test/waiting.test.ts`): subagent wait timeouts, instructions per mode (including custom and empty ones), which commands become waits, the continuation text with only the end of the output, each command finishing once, and the limit of automatic continuations.
 
 ## Manual tests
 
@@ -153,6 +154,26 @@ Manual checklist (2026-11-22, package 1.1.0):
 | 6 | Editor off with code selected | The request doesn't show "Selection included" | ✅ off: nothing; on: "Selection included: rag.py:10-12" |
 | 7 | Request with a subagent | "subagent working (gpt-6-luna)" in the working line and "· subagents" in the usage line | ✅ "subagent working (gpt-6-luna)" and "· subagents: 1 calls, 20.4k tokens" |
 | 8 | Narrow sidebar | Selectors stay readable; if it doesn't fit, Editor and send move to a second line | ✅ after the fix (see above) |
+
+### 8. Waiting without spending tokens (2026-11-22, codex-cli 0.169)
+
+Throwaway tests talking to `codex app-server` directly, with `gpt-6.1-sol`:
+
+| Test | Without SmartShift | With SmartShift |
+|---|---|---|
+| Subagent running a ~3 min command, main model waiting | the model asked for 60 s waits: 3 waits (2 timed out) and 1 message to chase the subagent · **6 calls** | `features.multi_agent_v2.min_wait_timeout_ms` = 5 min: the model asked for 300 s, 1 wait that ended when the subagent finished · **3 calls** |
+| 2 min command | (measured in a real run) 4 checks every 20 s, ~141k tokens reread | the model started the command and ended the request (2 calls); **0 calls** while waiting; Codex sent `item/completed` with exit code 0 and the full output after the request ended; the continuation request answered correctly (2 calls; 1 with the output already in the text) |
+
+Manual checklist (package 1.2.0): pending.
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | Request: run `python -c "import time; time.sleep(120); print('ok')"` | The request ends with the command running, the waiting strip shows up, ~2 min later the continuation arrives on its own and answers "ok" on the same model. In a narrow sidebar the strip wraps | |
+| 2 | Same request, **Cancel** on the strip | Nothing starts when the command finishes | |
+| 3 | Same request, **New conversation** while waiting | Nothing starts | |
+| 4 | `backgroundCommands: notify` | A note with **Continue**; clicking it starts the continuation | |
+| 5 | Request with a subagent ("use a subagent to run the command above") | `wait_agent` with 600000 and a single wait in the Codex log; subagents in the usage line | |
+| 6 | Short command (`dir`) | No strip, no continuation | |
 
 ## Problems found and fixed
 
