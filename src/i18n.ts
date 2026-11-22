@@ -134,6 +134,8 @@ const en = {
   // Conversa
   "msg.busy": "Wait for the current request to finish or interrupt it.",
   "sys.executingPlan": "Executing the plan with {model} (effort {effort})",
+  "sys.historyContinuation": "Background command finished",
+  "sys.historyExecute": "Executing the plan",
   "sys.backgroundDone": "Background command finished → continuing with {model}",
   "note.backgroundNotify": "Background command finished: {commands}",
   "note.autoLimit": "{n} automatic continuations in a row: the next one waits for you.",
@@ -204,6 +206,9 @@ const en = {
   "ui.subCalls.other": "{n} calls",
   "ui.runPlan": "Execute plan with {model} ({effort})",
   "ui.discard": "Discard",
+  "ui.untitled": "(untitled)",
+  "ui.today": "today {time}",
+  "ui.yesterday": "yesterday {time}",
   "ui.waiting.one": "Waiting in the background: {command}",
   "ui.waiting.other": "Waiting for {n} commands in the background",
   "ui.cancelWait": "Cancel",
@@ -340,6 +345,8 @@ const pt: Record<MessageKey, string> = {
 
   "msg.busy": "Aguarde o pedido atual terminar ou interrompa.",
   "sys.executingPlan": "Executando o plano com {model} (esforço {effort})",
+  "sys.historyContinuation": "Comando em segundo plano terminou",
+  "sys.historyExecute": "Executando o plano",
   "sys.backgroundDone": "Comando em segundo plano terminou → continuando com {model}",
   "note.backgroundNotify": "Comando em segundo plano terminou: {commands}",
   "note.autoLimit": "{n} continuações automáticas seguidas: a próxima espera você.",
@@ -408,6 +415,9 @@ const pt: Record<MessageKey, string> = {
   "ui.subCalls.other": "{n} chamadas",
   "ui.runPlan": "Executar plano com {model} ({effort})",
   "ui.discard": "Descartar",
+  "ui.untitled": "(sem título)",
+  "ui.today": "hoje {time}",
+  "ui.yesterday": "ontem {time}",
   "ui.waiting.one": "Aguardando em segundo plano: {command}",
   "ui.waiting.other": "Aguardando {n} comandos em segundo plano",
   "ui.cancelWait": "Cancelar",
@@ -449,4 +459,9 @@ export function tierLabel(tier: "simple" | "medium" | "complex"): string {
 /** Dicionário inteiro do idioma atual, para o painel (webview). */
 export function dictionary(): Record<MessageKey, string> {
   return dictionaries[current];
+}
+
+/** Textos de um idioma específico (ex.: reconhecer instruções gravadas num pedido feito em outro idioma). */
+export function dictionaryFor(locale: Locale): Record<MessageKey, string> {
+  return dictionaries[locale];
 }
