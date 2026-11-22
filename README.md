@@ -24,8 +24,8 @@ Simple questions go to a light model. Big tasks go to a strong model, which writ
 ## How to use
 
 1. Click the **SmartShift** icon in the activity bar.
-2. Type your request. While you type, **"Will use: …"** shows which model will run it and why.
-3. Send with **Ctrl+Enter**.
+2. Type your request. While you type, **"Will use: …"** at the top of the text box shows which model will run it and why.
+3. Send with **Enter** (Shift+Enter for a new line).
 
 After each request you see the model used, the number of model calls, the tokens spent and how much of the input came from the cache.
 
@@ -68,11 +68,14 @@ Every decision is local: rules on the request text and on events Codex already s
 
 In the panel:
 
-- The top shows the **conversation tier**. Hover to see why it went up.
-- Warnings such as **model switch (cache loss)** and **model not available** show in yellow in the preview.
-- The selector offers **Automatic**, **Plan → execute** or forcing a tier.
+- The top shows the **conversation tier**. Hover to see why it went up. A green dot means SmartShift is ready.
+- Warnings such as **model switch (cache loss)** and **model not available** show in yellow at the top of the text box.
+- The row under the text box works like Codex's:
+  - **Access:** **Read-only**, **Ask for approval** (default) or **Full access**. Full access asks for confirmation. The choice applies from the next request. Planning is always read-only.
+  - **Mode:** **Automatic**, **Plan → execute** or forcing a tier.
+  - **Editor:** sends the code selected in the editor along with the request. Click to turn it off.
+  - **Round button:** sends. During a request, it stops the request.
 - A button retries the last request **one tier up**.
-- If text is selected in the editor, it is sent along with the request.
 - Commands and file changes that need approval open a dialog with **Allow / Allow for this session / Deny**.
 
 ## Default tiers

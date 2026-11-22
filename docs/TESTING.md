@@ -137,6 +137,23 @@ What the experiment showed:
 
 **Decision:** the explorer stays experimental and off by default. It takes the reading off the most expensive model, but the total cost doesn't clearly drop, and the executor ends up re-reading the files. Worth measuring again on a much larger project, where reading weighs more.
 
+### 7. Codex-style layout (2026-11-22)
+
+A static render of the real HTML and CSS at 300 and 420 px confirmed the control row fits without wrapping. At 300 px the access and mode selectors shorten with "…", and the **Editor** button stays whole.
+
+Manual checklist (F5, `test-workspace`):
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | Enter / Shift+Enter / accent with dead key | Enter sends, Shift+Enter adds a new line, typing an accent doesn't send | to do |
+| 2 | Round button during a request | Turns into ■ and stops the request | to do |
+| 3 | Read-only, asking to create a file | The file is not created | to do |
+| 4 | Full access, then Cancel | Chip goes back to the previous mode, settings unchanged | to do |
+| 5 | `approvalPolicy: never` with `workspace-write` in Settings | Chip shows "Custom" | to do |
+| 6 | Editor off with code selected | The request doesn't show "Selection included" | to do |
+| 7 | Request with a subagent | "subagent working (gpt-6-luna)" in the working line and "· subagents" in the usage line | to do |
+| 8 | Sidebar at about 300 px | The control row fits on one line | to do |
+
 ## Problems found and fixed
 
 | Version | Problem | Fix |

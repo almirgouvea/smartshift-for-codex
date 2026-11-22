@@ -137,6 +137,23 @@ O que o experimento mostrou:
 
 **Decisão:** o explorador continua experimental e desligado por padrão. Ele tira a leitura do modelo mais caro, mas o custo total não cai de forma clara, e o executor passa a reler os arquivos. Vale medir de novo num projeto bem maior, onde a leitura pesa mais.
 
+### 7. Layout no estilo do Codex (22/11/2026)
+
+Uma renderização estática do HTML e do CSS reais, com 300 e 420 px de largura, confirmou que a linha de controles cabe sem quebrar. Com 300 px, os seletores de acesso e de modo encurtam com "…", e o botão **Editor** aparece inteiro.
+
+Roteiro manual (F5, `test-workspace`):
+
+| # | Teste | Esperado | Resultado |
+|---|---|---|---|
+| 1 | Enter, Shift+Enter e acento com tecla morta | Enter envia, Shift+Enter quebra a linha, digitar um acento não envia | a fazer |
+| 2 | Botão redondo durante um pedido | Vira ■ e interrompe | a fazer |
+| 3 | Só leitura, pedindo para criar um arquivo | O arquivo não é criado | a fazer |
+| 4 | Acesso total e depois Cancelar | O chip volta ao modo anterior, e as configurações não mudam | a fazer |
+| 5 | `approvalPolicy: never` com `workspace-write` nas Configurações | O chip mostra "Personalizado" | a fazer |
+| 6 | Editor desligado com um trecho selecionado | O pedido não mostra "Seleção incluída" | a fazer |
+| 7 | Pedido com subagente | "subagente trabalhando (gpt-6-luna)" na linha de trabalho e "· subagentes" na linha de uso | a fazer |
+| 8 | Barra lateral com cerca de 300 px | A linha de controles cabe numa linha só | a fazer |
+
 ## Problemas encontrados e corrigidos
 
 | Versão | Problema | Correção |

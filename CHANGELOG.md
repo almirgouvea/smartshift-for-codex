@@ -5,6 +5,9 @@
 - Codex subagents run on the model of a tier you choose (`smartShift.subagentTier`, default `simple`) instead of the conversation's model. Codex creates subagents when you ask for them, for example "use a subagent to run the tests".
 - The panel counts subagent tokens and calls in the request's usage, with their share shown separately, and shows when a subagent is working.
 - Experimental `smartShift.planExecute.explorer`: the planner delegates reading the project files to one subagent and plans from its summary. Off by default until measured.
+- Codex-style panel: one text box with the preview on top and a row of controls underneath (access, mode, editor context, round send/stop button). Enter sends, Shift+Enter adds a new line.
+- Access modes like Codex: Read-only, Ask for approval (default) and Full access, which asks for confirmation. They are saved in `smartShift.sandbox` and `smartShift.approvalPolicy`.
+- **Editor** toggle to stop sending the code selected in the editor.
 - Open VSX badge and install instructions.
 
 ## 1.0.0
