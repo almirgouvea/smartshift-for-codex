@@ -8,9 +8,9 @@ Where SmartShift is published, how each store was set up, and what is still pend
 
 | Where | Status | Link |
 |---|---|---|
-| Visual Studio Marketplace | ✅ 1.1.0 published and verified on 2026-11-22 (1.0.0 on 2026-11-16) | [almirgouvea.smartshift-for-codex](https://marketplace.visualstudio.com/items?itemName=almirgouvea.smartshift-for-codex) |
-| GitHub | ✅ public repository, CI passing on Ubuntu and Windows, tags `v1.0.0` and `v1.1.0` | [almirgouvea/smartshift-for-codex](https://github.com/almirgouvea/smartshift-for-codex) |
-| Open VSX | ✅ 1.1.0 published on 2026-11-22; namespace verified since 2026-11-17 (1.0.0 uploaded on 2026-11-16) | [almirgouvea/smartshift-for-codex](https://open-vsx.org/extension/almirgouvea/smartshift-for-codex) |
+| Visual Studio Marketplace | ✅ 1.3.0 published and verified on 2026-11-23 (1.1.0 on 2026-11-22, 1.0.0 on 2026-11-16; 1.2.0 was not published on its own, 1.3.0 includes it) | [almirgouvea.smartshift-for-codex](https://marketplace.visualstudio.com/items?itemName=almirgouvea.smartshift-for-codex) |
+| GitHub | ✅ public repository, CI passing on Ubuntu and Windows, tags `v1.0.0`, `v1.1.0` and `v1.3.0` | [almirgouvea/smartshift-for-codex](https://github.com/almirgouvea/smartshift-for-codex) |
+| Open VSX | ✅ 1.3.0 published on 2026-11-23 (1.1.0 on 2026-11-22, 1.0.0 on 2026-11-16); namespace verified since 2026-11-17 | [almirgouvea/smartshift-for-codex](https://open-vsx.org/extension/almirgouvea/smartshift-for-codex) |
 
 ## Visual Studio Marketplace
 
