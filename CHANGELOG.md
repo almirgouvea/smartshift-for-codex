@@ -6,6 +6,7 @@
 - Requests with an image go to at least the `smartShift.imageMinTier` tier (default medium). A tier you force is kept, with a note; if the model doesn't accept images, the request isn't sent and the attachments stay.
 - Pasted images go to Codex embedded, with no temporary files; picked images and other files go by path.
 - The history shows "📎 image" and file names on requests that had attachments.
+- Usage limits in the panel header: how much is left of the 5-hour and 7-day Codex limits and when they reset, updated after each request without model calls. The preview warns below 20% of the 5-hour limit.
 
 ## 1.3.0
 

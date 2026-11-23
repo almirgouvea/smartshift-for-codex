@@ -20,7 +20,7 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 92 tests:
+`npm test` runs 96 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
@@ -214,6 +214,9 @@ Manual checklist (2026-11-23, package 1.4.0, after the review fixes):
 | 6 | Force "simple" with an image | Preview shows the note; request runs on simple | ✅ |
 | 7 | An image over 10 MB, or an 11th attachment | Warning; the others stay | ✅ |
 | 8 | Resume the conversation from item 1 with 🕘 | "📎 image" in the message | ✅ |
+| 9 | Usage meter in the header | Same numbers as the Codex status screen; hover shows the reset times; updates after a request | |
+
+`account/rateLimits/read` (no model call) returned `primary` 66% used in a 300-minute window and `secondary` 10% used in a 10,080-minute window, the same as the Codex status screen (34% and 90% left). The `account/rateLimits/updated` notification carries the same shape.
 
 ## Problems found and fixed
 

@@ -57,6 +57,7 @@ import {
   toBackgroundMode,
   WaitOrigin,
 } from "./waiting";
+import { limitNote, limitsView } from "./limits";
 import { acceptAttachment, Attachment, buildInput, hasImage, isImageName, parseAttachments } from "./attachments";
 import { folderName, PendingResume, pendingResumeFor, relativeDate, samePath, threadTitle, tierForModel, turnsToEntries } from "./history";
 
@@ -177,6 +178,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private updatingAccess = false;
   /** Cursor para os pedidos anteriores da conversa retomada. */
   private historyCursor?: string;
+  /** Últimos limites de uso da conta (janelas de 5 h e 7 d), só para mostrar e avisar. */
+  private rateLimits?: Json;
   /** Conversa sendo retomada agora (um resultado descartado dela não pode aposentá-la). */
   private resumingId?: string;
   /** Quem espera o webview ficar pronto (retomar pelo comando com o painel ainda fechado). */
@@ -225,6 +228,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         this.postFloor();
         this.postAccess();
         this.postWaiting();
+        this.postLimits();
         if (this.lastStatus) this.post(this.lastStatus);
         for (const resolve of this.readyWaiters.splice(0)) resolve();
         await this.ensureServer();
@@ -445,6 +449,18 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     await this.loadModels();
     const who = acc.account?.email ?? acc.account?.type ?? t("status.connected");
     this.post({ type: "status", state: "ready", message: t("status.ready", { who, n: this.models.length }) });
+    try {
+      this.rateLimits = (await client.request("account/rateLimits/read", null))?.rateLimits;
+    } catch (e) {
+      // Sem limites (versão antiga do Codex, conta sem plano): o medidor só não aparece.
+      this.rateLimits = undefined;
+      this.log.appendLine(`rate limits: ${(e as Error).message}`);
+    }
+    this.postLimits();
+  }
+
+  private postLimits(): void {
+    this.post({ type: "limits", items: limitsView(this.rateLimits, new Date()) });
   }
 
   private async loadModels(): Promise<void> {
@@ -634,6 +650,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     const receiver = planner?.model ?? exec.model;
     const blockedForImage = image && !acceptsImages(this.models.find((m) => m.id === receiver));
     if (blockedForImage) notes.push(t("note.noImageSupport", { model: receiver }));
+    const limit = limitNote(limitsView(this.rateLimits, new Date()));
+    if (limit) notes.push(limit);
 
     return {
       tier: d.tier,
@@ -1231,6 +1249,10 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         if (p.success) void this.refreshAccount().catch((e) => this.fail(e));
         else this.post({ type: "status", state: "needsLogin", message: t("status.loginFailed", { error: p.error ?? t("status.tryAgain") }) });
         break;
+      case "account/rateLimits/updated":
+        this.rateLimits = p.rateLimits;
+        this.postLimits();
+        break;
       case "account/updated":
         void this.refreshAccount().catch((e) => this.fail(e));
         break;
@@ -1490,6 +1512,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 <body>
   <header>
     <span id="floor" class="floor chip"></span>
+    <span id="limits" class="limits"></span>
     <span class="spacer"></span>
     <span id="status-dot" class="status-dot hidden" role="status"></span>
     <button id="history" class="chip-btn" title="${esc(t("ui.historyTitle"))}" aria-label="${esc(t("ui.history"))}"><span aria-hidden="true">🕘</span></button>

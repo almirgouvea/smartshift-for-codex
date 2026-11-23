@@ -20,7 +20,7 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 92 testes:
+`npm test` roda 96 testes:
 
 - **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
@@ -214,6 +214,9 @@ Roteiro manual (23/11/2026, pacote 1.4.0, depois das correções da revisão):
 | 6 | Forçar "simples" com imagem | A prévia mostra a nota; o pedido roda no simples | ✅ |
 | 7 | Uma imagem de mais de 10 MB, ou um 11º anexo | Aviso; os outros ficam | ✅ |
 | 8 | Retomar pelo 🕘 a conversa do item 1 | "📎 imagem" na mensagem | ✅ |
+| 9 | Medidor de uso no cabeçalho | Os mesmos números da tela de status do Codex; o mouse mostra quando renova; atualiza depois de um pedido | |
+
+`account/rateLimits/read` (sem chamada a modelo) devolveu `primary` com 66% usado numa janela de 300 minutos e `secondary` com 10% usado numa de 10.080 minutos, iguais à tela de status do Codex (restam 34% e 90%). A notificação `account/rateLimits/updated` traz o mesmo formato.
 
 ## Problemas encontrados e corrigidos
 

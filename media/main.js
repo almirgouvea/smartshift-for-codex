@@ -369,6 +369,18 @@
         log.appendChild(el("div", "msg system" + (m.marker === "resumed" ? " resumed-marker" : ""), m.text));
         scroll();
         break;
+      case "limits": {
+        // Quanto resta das janelas de uso (5h, 7d): barra de 6 blocos, amarela abaixo de 20%, vermelha abaixo de 10%.
+        const box = $("limits");
+        box.replaceChildren();
+        for (const it of m.items || []) {
+          const full = Math.round((it.leftPct / 100) * 6);
+          const span = el("span", "limit " + it.level, `${it.label} ${"▓".repeat(full)}${"░".repeat(6 - full)} ${it.leftPct}%`);
+          span.title = t("ui.limitTitle", { label: it.label, pct: it.leftPct, resets: it.resets || "?" });
+          box.appendChild(span);
+        }
+        break;
+      }
       case "floor": {
         const floor = $("floor");
         floor.textContent = t("ui.floor", { tier: tierLabel(m.tier) });

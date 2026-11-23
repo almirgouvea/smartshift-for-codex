@@ -19,6 +19,7 @@ footer {
 
 header {
   align-items: center;
+  flex-wrap: wrap; /* numa barra estreita, o medidor de uso desce de linha sem esconder os botões */
 }
 
 footer {
@@ -420,6 +421,28 @@ pre {
 
 .attachment-remove:hover {
   color: var(--vscode-foreground);
+}
+
+.limits {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+  cursor: help;
+}
+
+.limits:empty {
+  display: none;
+}
+
+.limits .warn {
+  color: var(--vscode-charts-yellow, var(--vscode-editorWarning-foreground));
+}
+
+.limits .low {
+  color: var(--vscode-errorForeground);
 }
 
 .load-earlier {
