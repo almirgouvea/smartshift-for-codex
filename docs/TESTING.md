@@ -214,7 +214,7 @@ Manual checklist (2026-11-23, package 1.4.0, after the review fixes):
 | 6 | Force "simple" with an image | Preview shows the note; request runs on simple | ✅ |
 | 7 | An image over 10 MB, or an 11th attachment | Warning; the others stay | ✅ |
 | 8 | Resume the conversation from item 1 with 🕘 | "📎 image" in the message | ✅ |
-| 9 | Usage meter in the header | Same numbers as the Codex status screen; hover shows the reset times; updates after a request | |
+| 9 | Usage meter in the header | Same numbers as the Codex status screen; hover shows the reset times; updates after a request | ✅ |
 
 `account/rateLimits/read` (no model call) returned `primary` 66% used in a 300-minute window and `secondary` 10% used in a 10,080-minute window, the same as the Codex status screen (34% and 90% left). The `account/rateLimits/updated` notification carries the same shape.
 
