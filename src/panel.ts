@@ -235,9 +235,18 @@ export class RouterPanel implements vscode.WebviewViewProvider {
           route: this.route(m.text ?? "", m.override as Override, m.useSelection !== false ? this.selection() : undefined, undefined, !!m.hasImage),
         });
         break;
-      case "send":
-        await this.send(String(m.text ?? ""), m.override as Override, undefined, m.useSelection !== false, parseAttachments(m.attachments));
+      case "send": {
+        const attachments = parseAttachments(m.attachments);
+        const received = Array.isArray(m.attachments) ? m.attachments.length : 0;
+        if (attachments.length < received) {
+          // Nada sai sem aviso: o pedido não é enviado e tudo volta para a caixa.
+          this.post({ type: "attachmentRejected", text: t("attach.invalid") });
+          this.post({ type: "sendBlocked" });
+          break;
+        }
+        await this.send(String(m.text ?? ""), m.override as Override, undefined, m.useSelection !== false, attachments);
         break;
+      }
       case "pickAttachments": {
         const uris = await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: t("ui.attachTitle") });
         if (uris?.length) await this.addPathAttachments(uris, Number(m.count) || 0);
@@ -253,6 +262,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
             }
           })
           .filter((u: vscode.Uri | undefined): u is vscode.Uri => !!u && u.scheme === "file");
+        const total = Array.isArray(m.uris) ? m.uris.length : 0;
+        if (uris.length < total) this.post({ type: "attachmentRejected", text: t("attach.notAFile") });
         if (uris.length) await this.addPathAttachments(uris, Number(m.count) || 0);
         break;
       }
@@ -953,8 +964,13 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     this.sending = true;
     this.post({ type: "busy", busy: true });
     try {
-      const sent = await this.prepareAndSend(gen, text, override, forced, useSelection, attachments);
-      if (!sent && gen === this.generation) this.post({ type: "sendBlocked" });
+      let sent = false;
+      try {
+        sent = await this.prepareAndSend(gen, text, override, forced, useSelection, attachments);
+      } finally {
+        // Também quando a preparação falha com erro: o texto e os anexos voltam para a caixa.
+        if (!sent && gen === this.generation) this.post({ type: "sendBlocked" });
+      }
     } finally {
       if (gen === this.generation) {
         this.sending = false;
@@ -985,7 +1001,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       void vscode.window.showWarningMessage(route.notes[route.notes.length - 1]);
       return false;
     }
-    const input = text + (sel?.block ?? "");
+    // Só anexos: o mesmo texto padrão no modo normal e no planejar (onde a instrução de planejamento vem junto).
+    const body = text.trim() || !attachments.length ? text : t("prompt.attachmentsOnly");
+    const input = body + (sel?.block ?? "");
 
     this.lastPrompt = { text, tier: route.tier, attachments };
     this.autoInARow = 0;
@@ -1012,25 +1030,26 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     for (const uri of uris) {
       const name = uri.path.split("/").pop() || uri.fsPath;
       const image = isImageName(name);
-      let size = 0;
       try {
         const st = await vscode.workspace.fs.stat(uri);
-        if (st.type & vscode.FileType.Directory) continue;
-        size = st.size;
+        if (st.type & vscode.FileType.Directory) {
+          this.post({ type: "attachmentRejected", text: t("attach.folder", { name }) });
+          continue;
+        }
+        const refused = acceptAttachment(name, st.size, image, current + items.length);
+        if (refused) {
+          this.post({ type: "attachmentRejected", text: refused });
+          continue;
+        }
+        if (image) {
+          const ext = name.split(".").pop()!.toLowerCase().replace("jpg", "jpeg");
+          const bytes = await vscode.workspace.fs.readFile(uri);
+          items.push({ kind: "image", name, path: uri.fsPath, thumb: `data:image/${ext};base64,${Buffer.from(bytes).toString("base64")}` });
+        } else {
+          items.push({ kind: "file", name, path: uri.fsPath });
+        }
       } catch {
-        continue;
-      }
-      const refused = acceptAttachment(name, size, image, current + items.length);
-      if (refused) {
-        this.post({ type: "attachmentRejected", text: refused });
-        continue;
-      }
-      if (image) {
-        const ext = name.split(".").pop()!.toLowerCase().replace("jpg", "jpeg");
-        const bytes = await vscode.workspace.fs.readFile(uri);
-        items.push({ kind: "image", name, path: uri.fsPath, thumb: `data:image/${ext};base64,${Buffer.from(bytes).toString("base64")}` });
-      } else {
-        items.push({ kind: "file", name, path: uri.fsPath });
+        this.post({ type: "attachmentRejected", text: t("attach.unreadable", { name }) });
       }
     }
     if (items.length) this.post({ type: "attachments", items });

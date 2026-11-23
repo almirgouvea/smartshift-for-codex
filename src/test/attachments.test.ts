@@ -5,7 +5,7 @@ import { acceptAttachment, Attachment, buildInput, hasImage, isImageName, parseA
 
 setLocale("pt");
 
-const pasted: Attachment = { kind: "image", name: "a.png", dataUrl: "data:x" };
+const pasted: Attachment = { kind: "image", name: "a.png", dataUrl: "data:image/png;base64,AA==" };
 const picked: Attachment = { kind: "image", name: "b.png", path: "C:/b.png" };
 const file: Attachment = { kind: "file", name: "c.pdf", path: "C:/c.pdf" };
 
@@ -16,7 +16,7 @@ test("pedido sem anexos continua só com o texto", () => {
 test("anexos viram imagem embutida, imagem pelo caminho e menção, na ordem", () => {
   assert.deepEqual(buildInput("veja", [pasted, picked, file]), [
     { type: "text", text: "veja" },
-    { type: "image", url: "data:x" },
+    { type: "image", url: "data:image/png;base64,AA==" },
     { type: "localImage", path: "C:/b.png" },
     { type: "mention", name: "c.pdf", path: "C:/c.pdf" },
   ]);
@@ -47,4 +47,17 @@ test("anexos vindos do painel são conferidos", () => {
   assert.deepEqual(parseAttachments([pasted, { kind: "x" }, null, { kind: "file", name: "b" }, { kind: "image", name: "c" }]), [pasted]);
   assert.deepEqual(parseAttachments([picked, file]), [picked, file]);
   assert.deepEqual(parseAttachments("nada"), []);
+});
+
+test("o painel confere de novo as imagens coladas: tipo e tamanho", () => {
+  const svg = { kind: "image", name: "x.svg", dataUrl: "data:image/svg+xml;base64,PHN2Zz4=" };
+  const big = { kind: "image", name: "big.png", dataUrl: "data:image/png;base64," + "A".repeat(14_000_000) };
+  const ok = { kind: "image", name: "ok.png", dataUrl: "data:image/png;base64,iVBORw0KGgo=" };
+  assert.deepEqual(parseAttachments([svg, big, ok]), [ok]);
+});
+
+test("mais de 10 anexos são recusados inteiros, não cortados", () => {
+  const many = Array.from({ length: 11 }, (_, i) => ({ kind: "file", name: `f${i}.txt`, path: `C:/f${i}.txt` }));
+  assert.equal(parseAttachments(many).length, 0);
+  assert.equal(parseAttachments(many.slice(0, 10)).length, 10);
 });

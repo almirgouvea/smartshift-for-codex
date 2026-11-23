@@ -44,16 +44,24 @@ export function acceptAttachment(name: string, bytes: number, isImage: boolean, 
 }
 
 const str = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+const DATA_URL = /^data:image\/(png|jpeg|gif|webp);base64,/;
 
-/** Anexos vindos do webview: só os bem formados passam. */
+/** Bytes de um data URL em base64 (sem decodificar). */
+const dataUrlBytes = (url: string) => Math.floor(((url.length - url.indexOf(",") - 1) * 3) / 4);
+
+/**
+ * Anexos vindos do webview: só os bem formados passam. A imagem colada é conferida de novo (tipo e tamanho).
+ * Mais anexos que o limite: a lista inteira é recusada, para nada ser cortado sem aviso (o webview já avisa antes).
+ */
 export function parseAttachments(raw: unknown): Attachment[] {
-  if (!Array.isArray(raw)) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_ATTACHMENTS) return [];
   const out: Attachment[] = [];
   for (const a of raw) {
     if (!a || typeof a !== "object" || !str(a.name)) continue;
-    if (a.kind === "image" && str(a.dataUrl) && a.dataUrl.startsWith("data:")) out.push({ kind: "image", name: a.name, dataUrl: a.dataUrl });
-    else if (a.kind === "image" && str(a.path)) out.push({ kind: "image", name: a.name, path: a.path });
+    if (a.kind === "image" && str(a.dataUrl)) {
+      if (DATA_URL.test(a.dataUrl) && dataUrlBytes(a.dataUrl) <= MAX_IMAGE_BYTES) out.push({ kind: "image", name: a.name, dataUrl: a.dataUrl });
+    } else if (a.kind === "image" && str(a.path)) out.push({ kind: "image", name: a.name, path: a.path });
     else if (a.kind === "file" && str(a.path)) out.push({ kind: "file", name: a.name, path: a.path });
   }
-  return out.slice(0, MAX_ATTACHMENTS);
+  return out;
 }

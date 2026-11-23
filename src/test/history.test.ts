@@ -123,3 +123,8 @@ test("pedidos com anexo mostram 📎 no histórico", () => {
   ];
   assert.deepEqual(turnsToEntries(only), [{ kind: "user", text: "📎 imagem" }]);
 });
+
+test("o texto padrão só some quando o pedido tinha anexo", () => {
+  const plain = [{ status: "completed", items: [{ type: "userMessage", content: [{ type: "text", text: dictionaryFor("en")["prompt.attachmentsOnly"] }] }] }];
+  assert.deepEqual(turnsToEntries(plain), [{ kind: "user", text: dictionaryFor("en")["prompt.attachmentsOnly"] }]);
+});

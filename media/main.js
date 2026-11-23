@@ -153,10 +153,26 @@
     reader.readAsDataURL(file);
   }
 
-  function addFiles(files) {
+  /** pasted: o Chromium chama toda imagem colada de "image.png"; aqui ela ganha um número. */
+  function addFiles(files, pasted = false) {
     for (const f of files) {
-      if (IMAGE_TYPES.includes(f.type)) addImageFile(f, f.name || t("ui.pastedImage", { n: ++pastedSeq }));
+      if (IMAGE_TYPES.includes(f.type)) addImageFile(f, pasted || !f.name ? t("ui.pastedImage", { n: ++pastedSeq }) : f.name);
       else noteError(t("attach.unsupported", { name: f.name || "?" }));
+    }
+  }
+
+  /** Acrescenta anexos respeitando o limite e sem repetir o mesmo arquivo; o que não couber gera aviso. */
+  function pushAttachments(items) {
+    for (const it of items) {
+      if (it.path && attachments.some((a) => a.path === it.path)) {
+        noteError(t("attach.duplicate", { name: it.name }));
+        continue;
+      }
+      if (attachments.length >= MAX_ATTACHMENTS) {
+        noteError(t("attach.tooMany", { n: MAX_ATTACHMENTS }));
+        break;
+      }
+      attachments.push({ ...it, id: it.id ?? ++attachSeq });
     }
   }
 
@@ -190,21 +206,26 @@
   // Ctrl+V: imagens viram anexos; texto comum continua sendo colado normalmente.
   input.addEventListener("paste", (e) => {
     const items = Array.from(e.clipboardData?.items || []);
+    // Com texto na área de transferência (ex.: células do Excel, que também trazem uma imagem), é colagem de texto.
+    if (e.clipboardData?.getData("text/plain")) return;
     const files = items.filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
     if (!files.length) return;
-    const text = e.clipboardData?.getData("text/plain") || "";
     e.preventDefault();
-    if (text) input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
-    addFiles(files);
+    addFiles(files, true);
   });
   const composer = /** @type {HTMLElement} */ (document.querySelector(".composer"));
+  /** Só arquivos viram anexo; arrastar texto ou links continua funcionando como antes. */
+  const hasFiles = (/** @type {DataTransfer | null} */ dt) =>
+    !!dt && (Array.from(dt.types).includes("Files") || Array.from(dt.types).includes("text/uri-list"));
   composer.addEventListener("dragover", (e) => {
-    e.preventDefault();
+    if (hasFiles(e.dataTransfer)) e.preventDefault();
   });
   composer.addEventListener("drop", (e) => {
-    e.preventDefault();
     const dt = e.dataTransfer;
-    if (!dt) return;
+    if (!hasFiles(dt) || !dt) return;
+    const uriText = dt.getData("text/uri-list");
+    if (uriText && !uriText.split(/\r?\n/).some((l) => l.startsWith("file:"))) return; // link da web: arrasto normal
+    e.preventDefault();
     // Do Explorer do VS Code (segurando Shift) chegam URIs: o painel lê os arquivos pelo caminho.
     const uriList = dt.getData("text/uri-list");
     if (uriList) {
@@ -472,7 +493,7 @@
         break;
       }
       case "attachments":
-        for (const it of m.items || []) attachments.push({ ...it, id: ++attachSeq });
+        pushAttachments(m.items || []);
         renderAttachments();
         requestPreview();
         break;
@@ -483,7 +504,9 @@
         // O pedido não saiu: devolve o texto e os anexos, sem apagar o que já foi digitado depois.
         if (lastSent) {
           if (!input.value) input.value = lastSent.text;
-          attachments = [...lastSent.attachments, ...attachments];
+          const newer = attachments;
+          attachments = [];
+          pushAttachments([...lastSent.attachments, ...newer]);
           lastSent = null;
           renderAttachments();
           requestPreview();

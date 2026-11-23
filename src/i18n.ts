@@ -96,6 +96,11 @@ const en = {
   "attach.tooBig": "{name} is larger than {mb} MB.",
   "attach.empty": "{name} is empty.",
   "attach.unsupported": "{name}: only images can be pasted; use + for other files.",
+  "attach.invalid": "Some attachments couldn't be read; nothing was sent. Remove them and try again.",
+  "attach.notAFile": "Only files can be attached; links were ignored.",
+  "attach.folder": "{name} is a folder; attach the files instead.",
+  "attach.unreadable": "Could not read {name}.",
+  "attach.duplicate": "{name} is already attached.",
 
   // Servidor
   "server.exitedDuring": "codex app-server exited during {method}",
@@ -345,6 +350,11 @@ const pt: Record<MessageKey, string> = {
   "attach.tooBig": "{name} passa de {mb} MB.",
   "attach.empty": "{name} está vazio.",
   "attach.unsupported": "{name}: só imagens podem ser coladas; use + para outros arquivos.",
+  "attach.invalid": "Alguns anexos não puderam ser lidos; nada foi enviado. Remova-os e tente de novo.",
+  "attach.notAFile": "Só arquivos podem ser anexados; os links foram ignorados.",
+  "attach.folder": "{name} é uma pasta; anexe os arquivos dela.",
+  "attach.unreadable": "Não foi possível ler {name}.",
+  "attach.duplicate": "{name} já está anexado.",
 
   "server.exitedDuring": "codex app-server encerrou durante {method}",
   "server.spawnFailed": 'não foi possível iniciar "{cmd}": {error}',

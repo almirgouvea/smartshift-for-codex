@@ -284,6 +284,11 @@
             "complex"
           ],
           "default": "medium",
+          "enumDescriptions": [
+            "%cfg.imageMinTier.simple%",
+            "%cfg.imageMinTier.medium%",
+            "%cfg.imageMinTier.complex%"
+          ],
           "markdownDescription": "%cfg.imageMinTier%"
         },
         "smartShift.subagentWaitMinutes": {

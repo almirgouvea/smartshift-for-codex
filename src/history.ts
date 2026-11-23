@@ -79,11 +79,11 @@ export function turnsToEntries(turns: any[]): HistoryEntry[] {
           .filter((c: any) => c?.type === "text" && typeof c.text === "string")
           .map((c: any) => c.text)
           .join("\n");
-        // Um pedido só com anexo levou o texto padrão: mostra só os anexos.
-        if (LOCALES.some((l) => text.trim() === dictionaryFor(l)["prompt.attachmentsOnly"])) text = "";
         const files = content
           .map((c: any) => (c?.type === "image" || c?.type === "localImage" ? t("ui.historyImage") : c?.type === "mention" ? "📎 " + (c.name ?? c.path ?? "") : ""))
           .filter(Boolean);
+        // Um pedido só com anexo levou o texto padrão: mostra só os anexos.
+        if (files.length && LOCALES.some((l) => text.trim() === dictionaryFor(l)["prompt.attachmentsOnly"])) text = "";
         const entry = cleanUserText(text);
         if (entry?.kind === "user" || (!entry && files.length)) {
           out.push({ kind: "user", text: [entry?.text, ...files].filter(Boolean).join("\n") });

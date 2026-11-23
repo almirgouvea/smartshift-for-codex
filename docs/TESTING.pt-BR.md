@@ -20,7 +20,7 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 89 testes:
+`npm test` roda 92 testes:
 
 - **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
@@ -207,7 +207,7 @@ Roteiro manual (pacote 1.4.0): pendente.
 | # | Conferência | Esperado | Resultado |
 |---|---|---|---|
 | 1 | Win+Shift+S, depois Ctrl+V na caixa, "o que tem nesta imagem?" | Chip com miniatura; prévia "imagem anexada"; nível médio; resposta certa | |
-| 2 | Ctrl+V de texto comum | Cola o texto, sem anexo | |
+| 2 | Ctrl+V de texto comum e de células copiadas do Excel | Cola o texto, sem anexo | |
 | 3 | **＋** → um PNG e um PDF, "resuma o PDF e descreva a imagem" | Dois chips; a resposta usa os dois | |
 | 4 | **×** num anexo | Ele some; a prévia volta ao nível sem imagem | |
 | 5 | Arrastar um arquivo do Explorer do VS Code segurando Shift | Vira anexo | |

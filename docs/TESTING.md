@@ -20,7 +20,7 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 89 tests:
+`npm test` runs 92 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
@@ -207,7 +207,7 @@ Manual checklist (package 1.4.0): pending.
 | # | Check | Expected | Result |
 |---|---|---|---|
 | 1 | Win+Shift+S, then Ctrl+V in the text box, "what is in this image?" | Chip with thumbnail; preview "image attached"; medium tier; right answer | |
-| 2 | Ctrl+V of plain text | Text pasted, no attachment | |
+| 2 | Ctrl+V of plain text, and of cells copied from Excel | Text pasted, no attachment | |
 | 3 | **＋** → a PNG and a PDF, "summarize the PDF and describe the image" | Two chips; the answer uses both | |
 | 4 | **×** on an attachment | It goes away; the preview goes back to the tier without image | |
 | 5 | Drag a file from VS Code's Explorer holding Shift | It becomes an attachment | |
