@@ -79,6 +79,8 @@ No painel:
   - **Editor:** envia junto o trecho selecionado no editor. Clique para desligar.
   - **Botão redondo:** envia. Durante um pedido, interrompe.
 - Um botão repete o último pedido **um nível acima**.
+- **Limites de uso:** ao lado do nível, quanto resta dos limites de 5 horas e de 7 dias do Codex (`5h ▓▓▓░░░ 34%  7d ▓▓▓▓▓▓ 90%`); passe o mouse para ver quando cada um renova. Atualiza depois de cada pedido, sem chamadas a modelo. Abaixo de 20% do limite de 5 horas a prévia avisa; fica amarelo abaixo de 20% e vermelho abaixo de 10%. O SmartShift não troca o modelo por causa do limite: quem decide é você.
+- **Anexos:** cole um print com **Ctrl+V**, use **＋** para escolher imagens ou arquivos, ou arraste arquivos para a caixa de texto (do Explorer do VS Code, segure **Shift**). Eles aparecem como chips acima do texto, com miniatura e **×**. Pedidos com imagem vão pelo menos para o nível de `smartShift.imageMinTier` (padrão *médio*), e a prévia mostra "imagem anexada". Até 10 anexos, imagens de até 10 MB.
 - **🕘 Histórico** (ou **SmartShift: Histórico de conversas**) lista as conversas desta pasta, do SmartShift e do chat oficial do Codex, na caixa de busca do VS Code: título, data e modelo, de 20 em 20. O botão no topo da lista passa para todas as pastas, como no chat oficial do Codex; uma conversa de outra pasta abre essa pasta numa janela do VS Code e continua lá. Escolha uma para continuar nela: o painel mostra as últimas 20 trocas (**Carregar mensagens anteriores** para mais), o nível volta pelo último modelo usado, mantendo o cache, e a conversa passa a usar as configurações do SmartShift a partir do próximo pedido.
 - Comandos e alterações de arquivo que precisem de aprovação abrem uma janela com **Permitir / Permitir nesta sessão / Negar**.
 
@@ -116,6 +118,7 @@ Nas configurações, os níveis usam as chaves em inglês. Os nomes antigos (`si
 | `smartShift.tiers` | Modelo e esforço de cada nível |
 | `smartShift.planExecute` | `when`: `complex` ou `never`. `planner`: quem planeja. `executor`: nível que executa. `autoExecute`: executar sem confirmar. `explorer` (experimental): o planejador delega a leitura dos arquivos a um subagente |
 | `smartShift.subagentTier` | Nível cujo modelo os subagentes usam: `simple` (padrão), `medium`, `complex` ou `inherit` (o mesmo modelo da conversa) |
+| `smartShift.imageMinTier` | Nível mínimo para pedidos com imagem: `simple`, `medium` (padrão) ou `complex`. Um nível que você força é mantido, com uma nota |
 | `smartShift.subagentWaitMinutes` | Tempo mínimo que o modelo principal espera um subagente antes de conferir (padrão `10`, `0` = padrão do Codex) |
 | `smartShift.backgroundCommands` | Quando um comando longo passa do fim do pedido: `continue` (abre um novo pedido com o resultado, padrão), `notify` (mostra o resultado com um botão **Continuar**) ou `off` |
 | `smartShift.signals` | Limites que sobem o nível da conversa (`0` desliga) |
@@ -136,7 +139,7 @@ No Windows, o Codex só consegue editar arquivos (`workspace-write`) depois que 
 - O classificador usa regras fixas, sem modelo, e as palavras-chave são em português e inglês.
 - Uma conversa retomada mostra só as mensagens dos pedidos anteriores, sem os comandos e as alterações de arquivos. Não deixe a mesma conversa aberta no chat oficial do Codex ao mesmo tempo.
 - Pedidos do servidor além de aprovar comandos e arquivos (perguntas ao usuário, elicitação de MCP) são recusados.
-- Sem anexar imagens.
+- Colar com Ctrl+V um arquivo que não é imagem não funciona (o VS Code não passa o caminho ao painel): use **＋** ou arraste.
 - As esperas de comandos em segundo plano ficam na memória: fechar o VS Code as perde, e **Cancelar** não para o comando em si.
 
 ## Desenvolvimento

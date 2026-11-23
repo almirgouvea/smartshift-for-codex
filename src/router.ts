@@ -204,6 +204,17 @@ export function decide(input: DecideInput): Decision {
   return { tier, plan: false, auto: true, reasons };
 }
 
+/**
+ * Pedido com imagem: no automático (inclusive planejar → executar), o nível sobe ao mínimo para imagens.
+ * Nível escolhido pela pessoa é respeitado, com uma nota quando fica abaixo do mínimo.
+ */
+export function applyImageFloor(d: Decision, minTier: TierName): Decision {
+  const below = TIER_ORDER.indexOf(d.tier) < TIER_ORDER.indexOf(minTier);
+  if (!below) return d;
+  if (d.auto) return { ...d, tier: minTier, reasons: [...d.reasons, t("reason.image")] };
+  return { ...d, reasons: [...d.reasons, t("decide.imageBelowMin", { tier: tierLabel(minTier) })] };
+}
+
 // ---------- Sinais depois de cada pedido ----------
 
 export interface TurnStats {
@@ -266,6 +277,13 @@ export interface ModelInfo {
   isDefault: boolean;
   defaultReasoningEffort: string;
   supportedReasoningEfforts: string[];
+  /** Tipos de entrada aceitos (ex.: ["text", "image"]); ausente = não informado. */
+  inputModalities?: string[];
+}
+
+/** O modelo aceita imagem? Sem a informação do Codex, assume que sim (todos os modelos atuais aceitam). */
+export function acceptsImages(model: ModelInfo | undefined): boolean {
+  return !model?.inputModalities || model.inputModalities.includes("image");
 }
 
 export interface ResolvedTier extends Tier {

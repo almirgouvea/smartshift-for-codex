@@ -19,6 +19,7 @@ footer {
 
 header {
   align-items: center;
+  flex-wrap: wrap; /* numa barra estreita, o medidor de uso desce de linha sem esconder os botões */
 }
 
 footer {
@@ -367,6 +368,81 @@ pre {
 
 .floor.complex {
   color: var(--vscode-charts-orange, var(--vscode-descriptionForeground));
+}
+
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.attachments:empty {
+  display: none;
+}
+
+.attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 36px;
+  padding: 2px 4px 2px 2px;
+  border-radius: 8px;
+  font-size: 0.85em;
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.15));
+}
+
+.attachment img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.attachment-icon {
+  width: 32px;
+  text-align: center;
+}
+
+.attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-remove {
+  background: none;
+  color: var(--vscode-descriptionForeground);
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.attachment-remove:hover {
+  color: var(--vscode-foreground);
+}
+
+.limits {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+  cursor: help;
+}
+
+.limits:empty {
+  display: none;
+}
+
+.limits .warn {
+  color: var(--vscode-charts-yellow, var(--vscode-editorWarning-foreground));
+}
+
+.limits .low {
+  color: var(--vscode-errorForeground);
 }
 
 .load-earlier {

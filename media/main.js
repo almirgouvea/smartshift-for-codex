@@ -13,6 +13,18 @@
   const statusDot = $("status-dot");
   const access = /** @type {HTMLSelectElement} */ ($("access"));
   const editorBtn = $("editor");
+  const attachBox = $("attachments");
+
+  // ---------- Anexos ----------
+  const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+  const MAX_ATTACHMENTS = 10;
+  const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+  /** @type {Array<{id: number, kind: string, name: string, dataUrl?: string, path?: string, thumb?: string}>} */
+  let attachments = [];
+  let attachSeq = 0;
+  let pastedSeq = 0;
+  /** Último envio: volta para a caixa se o painel avisar que o pedido não saiu. */
+  let lastSent = null;
   const waiting = $("waiting");
   const waitingText = $("waiting-text");
 
@@ -78,19 +90,102 @@
   function requestPreview() {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
-      if (!input.value.trim()) {
+      if (!input.value.trim() && !attachments.length) {
         preview.textContent = "";
         return;
       }
-      vscode.postMessage({ type: "preview", text: input.value, override: override.value, useSelection });
+      const hasImage = attachments.some((a) => a.kind === "image");
+      vscode.postMessage({ type: "preview", text: input.value, override: override.value, useSelection, hasImage });
     }, 250);
+  }
+
+  function noteError(text) {
+    log.appendChild(el("div", "note error", text));
+    scroll();
+  }
+
+  function renderAttachments() {
+    attachBox.replaceChildren();
+    for (const a of attachments) {
+      const chip = el("span", "attachment");
+      chip.title = a.path || a.name;
+      if (a.kind === "image") {
+        const img = /** @type {HTMLImageElement} */ (el("img"));
+        img.src = a.dataUrl || a.thumb || "";
+        img.alt = "";
+        chip.appendChild(img);
+      } else {
+        chip.appendChild(el("span", "attachment-icon", "📄"));
+      }
+      chip.appendChild(el("span", "attachment-name", a.name.length > 24 ? a.name.slice(0, 23) + "…" : a.name));
+      const x = el("button", "attachment-remove", "×");
+      x.setAttribute("aria-label", t("ui.removeAttachment", { name: a.name }));
+      x.addEventListener("click", () => {
+        attachments = attachments.filter((b) => b.id !== a.id);
+        renderAttachments();
+        requestPreview();
+      });
+      chip.appendChild(x);
+      attachBox.appendChild(chip);
+    }
+    attachBox.classList.toggle("hidden", attachments.length === 0);
+  }
+
+  /** Imagem da área de transferência ou arrastada sem caminho: entra como data URL, depois dos limites. */
+  function addImageFile(file, name) {
+    if (attachments.length >= MAX_ATTACHMENTS) return noteError(t("attach.tooMany", { n: MAX_ATTACHMENTS }));
+    if (file.size <= 0) return noteError(t("attach.empty", { name }));
+    if (file.size > MAX_IMAGE_BYTES) return noteError(t("attach.tooBig", { name, mb: MAX_IMAGE_BYTES / (1024 * 1024) }));
+    const id = ++attachSeq;
+    // Reserva o lugar já, para o limite contar imagens que ainda estão sendo lidas.
+    attachments.push({ id, kind: "image", name, dataUrl: "" });
+    const reader = new FileReader();
+    reader.onload = () => {
+      const item = attachments.find((a) => a.id === id);
+      if (item && typeof reader.result === "string") item.dataUrl = reader.result;
+      renderAttachments();
+      requestPreview();
+    };
+    reader.onerror = () => {
+      attachments = attachments.filter((a) => a.id !== id);
+      renderAttachments();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  /** pasted: o Chromium chama toda imagem colada de "image.png"; aqui ela ganha um número. */
+  function addFiles(files, pasted = false) {
+    for (const f of files) {
+      if (IMAGE_TYPES.includes(f.type)) addImageFile(f, pasted || !f.name ? t("ui.pastedImage", { n: ++pastedSeq }) : f.name);
+      else noteError(t("attach.unsupported", { name: f.name || "?" }));
+    }
+  }
+
+  /** Acrescenta anexos respeitando o limite e sem repetir o mesmo arquivo; o que não couber gera aviso. */
+  function pushAttachments(items) {
+    for (const it of items) {
+      if (it.path && attachments.some((a) => a.path === it.path)) {
+        noteError(t("attach.duplicate", { name: it.name }));
+        continue;
+      }
+      if (attachments.length >= MAX_ATTACHMENTS) {
+        noteError(t("attach.tooMany", { n: MAX_ATTACHMENTS }));
+        break;
+      }
+      attachments.push({ ...it, id: it.id ?? ++attachSeq });
+    }
   }
 
   function send() {
     const text = input.value;
-    if (!text.trim() || busy) return;
-    vscode.postMessage({ type: "send", text, override: override.value, useSelection });
+    if ((!text.trim() && !attachments.length) || busy) return;
+    if (attachments.some((a) => a.kind === "image" && !a.path && !a.dataUrl)) return; // imagem ainda sendo lida
+    const sent = attachments.map(({ kind, name, dataUrl, path }) => (path ? { kind, name, path } : { kind, name, dataUrl }));
+    lastSent = { text, attachments };
+    vscode.postMessage({ type: "send", text, override: override.value, useSelection, attachments: sent });
     input.value = "";
+    attachments = [];
+    renderAttachments();
     preview.replaceChildren();
   }
 
@@ -107,6 +202,39 @@
     }
   });
   $("cancel-wait").addEventListener("click", () => vscode.postMessage({ type: "cancelWaits" }));
+  $("attach").addEventListener("click", () => vscode.postMessage({ type: "pickAttachments", count: attachments.length }));
+  // Ctrl+V: imagens viram anexos; texto comum continua sendo colado normalmente.
+  input.addEventListener("paste", (e) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    // Com texto na área de transferência (ex.: células do Excel, que também trazem uma imagem), é colagem de texto.
+    if (e.clipboardData?.getData("text/plain")) return;
+    const files = items.filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
+    if (!files.length) return;
+    e.preventDefault();
+    addFiles(files, true);
+  });
+  const composer = /** @type {HTMLElement} */ (document.querySelector(".composer"));
+  /** Só arquivos viram anexo; arrastar texto ou links continua funcionando como antes. */
+  const hasFiles = (/** @type {DataTransfer | null} */ dt) =>
+    !!dt && (Array.from(dt.types).includes("Files") || Array.from(dt.types).includes("text/uri-list"));
+  composer.addEventListener("dragover", (e) => {
+    if (hasFiles(e.dataTransfer)) e.preventDefault();
+  });
+  composer.addEventListener("drop", (e) => {
+    const dt = e.dataTransfer;
+    if (!hasFiles(dt) || !dt) return;
+    const uriText = dt.getData("text/uri-list");
+    if (uriText && !uriText.split(/\r?\n/).some((l) => l.startsWith("file:"))) return; // link da web: arrasto normal
+    e.preventDefault();
+    // Do Explorer do VS Code (segurando Shift) chegam URIs: o painel lê os arquivos pelo caminho.
+    const uriList = dt.getData("text/uri-list");
+    if (uriList) {
+      const uris = uriList.split(/\r?\n/).filter((l) => l && !l.startsWith("#"));
+      vscode.postMessage({ type: "droppedUris", uris, count: attachments.length });
+      return;
+    }
+    addFiles(Array.from(dt.files || []));
+  });
   access.addEventListener("change", () => vscode.postMessage({ type: "setAccess", mode: access.value }));
   editorBtn.addEventListener("click", () => {
     useSelection = !useSelection;
@@ -185,9 +313,11 @@
         renderWorking();
         break;
       case "userMessage": {
+        lastSent = null; // o pedido saiu
         const box = el("div", "msg user");
         box.appendChild(el("div", "text", m.text));
         if (m.selection) box.appendChild(el("div", "meta", t("ui.selection", { label: m.selection })));
+        if (m.attachments?.length) box.appendChild(el("div", "meta", t("ui.attachedFiles", { names: m.attachments.join(", ") })));
         const badge = el("details", "route");
         badge.appendChild(el("summary", "", routeLabel(m.route)));
         badge.appendChild(el("pre", "", routeDetails(m.route)));
@@ -239,6 +369,18 @@
         log.appendChild(el("div", "msg system" + (m.marker === "resumed" ? " resumed-marker" : ""), m.text));
         scroll();
         break;
+      case "limits": {
+        // Quanto resta das janelas de uso (5h, 7d): barra de 6 blocos, amarela abaixo de 20%, vermelha abaixo de 10%.
+        const box = $("limits");
+        box.replaceChildren();
+        for (const it of m.items || []) {
+          const full = Math.round((it.leftPct / 100) * 6);
+          const span = el("span", "limit " + it.level, `${it.label} ${"▓".repeat(full)}${"░".repeat(6 - full)} ${it.leftPct}%`);
+          span.title = t("ui.limitTitle", { label: it.label, pct: it.leftPct, resets: it.resets || "?" });
+          box.appendChild(span);
+        }
+        break;
+      }
       case "floor": {
         const floor = $("floor");
         floor.textContent = t("ui.floor", { tier: tierLabel(m.tier) });
@@ -362,6 +504,26 @@
         }
         break;
       }
+      case "attachments":
+        pushAttachments(m.items || []);
+        renderAttachments();
+        requestPreview();
+        break;
+      case "attachmentRejected":
+        noteError(m.text);
+        break;
+      case "sendBlocked":
+        // O pedido não saiu: devolve o texto e os anexos, sem apagar o que já foi digitado depois.
+        if (lastSent) {
+          if (!input.value) input.value = lastSent.text;
+          const newer = attachments;
+          attachments = [];
+          pushAttachments([...lastSent.attachments, ...newer]);
+          lastSent = null;
+          renderAttachments();
+          requestPreview();
+        }
+        break;
       case "backgroundNotifyDone":
         document.querySelectorAll(".notify-continue").forEach((b) => b.remove());
         break;

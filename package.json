@@ -2,7 +2,7 @@
   "name": "smartshift-for-codex",
   "displayName": "SmartShift for Codex",
   "description": "%description%",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "publisher": "almirgouvea",
   "license": "MIT",
   "repository": {
@@ -275,6 +275,21 @@
             "%cfg.subagentTier.inherit%"
           ],
           "markdownDescription": "%cfg.subagentTier%"
+        },
+        "smartShift.imageMinTier": {
+          "type": "string",
+          "enum": [
+            "simple",
+            "medium",
+            "complex"
+          ],
+          "default": "medium",
+          "enumDescriptions": [
+            "%cfg.imageMinTier.simple%",
+            "%cfg.imageMinTier.medium%",
+            "%cfg.imageMinTier.complex%"
+          ],
+          "markdownDescription": "%cfg.imageMinTier%"
         },
         "smartShift.subagentWaitMinutes": {
           "type": "number",
