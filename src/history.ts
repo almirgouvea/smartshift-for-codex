@@ -74,12 +74,22 @@ export function turnsToEntries(turns: any[]): HistoryEntry[] {
     let answered = false;
     for (const item of turn?.items ?? []) {
       if (item?.type === "userMessage") {
-        const text = (item.content ?? [])
+        const content: any[] = item.content ?? [];
+        let text = content
           .filter((c: any) => c?.type === "text" && typeof c.text === "string")
           .map((c: any) => c.text)
           .join("\n");
+        // Um pedido só com anexo levou o texto padrão: mostra só os anexos.
+        if (LOCALES.some((l) => text.trim() === dictionaryFor(l)["prompt.attachmentsOnly"])) text = "";
+        const files = content
+          .map((c: any) => (c?.type === "image" || c?.type === "localImage" ? t("ui.historyImage") : c?.type === "mention" ? "📎 " + (c.name ?? c.path ?? "") : ""))
+          .filter(Boolean);
         const entry = cleanUserText(text);
-        if (entry) out.push(entry);
+        if (entry?.kind === "user" || (!entry && files.length)) {
+          out.push({ kind: "user", text: [entry?.text, ...files].filter(Boolean).join("\n") });
+        } else if (entry) {
+          out.push(entry);
+        }
       } else if (item?.type === "agentMessage" && typeof item.text === "string" && item.text.trim()) {
         out.push({ kind: "agent", text: item.text });
         answered = true;

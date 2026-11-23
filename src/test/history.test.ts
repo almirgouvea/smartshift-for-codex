@@ -109,3 +109,17 @@ test("retomada pedida por outra janela: só na pasta certa e por 2 minutos", () 
   assert.equal(pendingResumeFor(undefined, "c:\\repos\\rag", now, "win32"), undefined);
   assert.equal(pendingResumeFor(pending, undefined, now, "win32"), undefined);
 });
+
+test("pedidos com anexo mostram 📎 no histórico", () => {
+  const turns = [
+    {
+      status: "completed",
+      items: [{ type: "userMessage", content: [{ type: "text", text: "veja" }, { type: "image", url: "data:x" }, { type: "mention", name: "c.pdf", path: "p" }] }],
+    },
+  ];
+  assert.deepEqual(turnsToEntries(turns), [{ kind: "user", text: "veja\n📎 imagem\n📎 c.pdf" }]);
+  const only = [
+    { status: "completed", items: [{ type: "userMessage", content: [{ type: "text", text: dictionaryFor("en")["prompt.attachmentsOnly"] }, { type: "localImage", path: "p" }] }] },
+  ];
+  assert.deepEqual(turnsToEntries(only), [{ kind: "user", text: "📎 imagem" }]);
+});
