@@ -20,7 +20,7 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 76 tests:
+`npm test` runs 80 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
@@ -193,6 +193,8 @@ Manual checklist (package 1.3.0): pending.
 | 5 | Resume a conversation that had a plan | The planning instruction doesn't show in the message | |
 | 6 | "Ask for approval", ask to create a file in a resumed conversation | The file is created after approval | |
 | 7 | **Load more…** in a folder with more than 20 conversations | The next 20 show up in the same box | |
+| 8 | List button → all folders, pick a conversation from another folder | Asks to open that folder; a VS Code window opens there and resumes the conversation | |
+| 9 | Resume a conversation with an interrupted request | "Request interrupted" in place of the missing answer | |
 
 ## Problems found and fixed
 

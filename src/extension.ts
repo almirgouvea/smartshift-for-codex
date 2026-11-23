@@ -32,7 +32,12 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => panel.restart()),
+    // Conversa de outra pasta escolhida no histórico de outra janela: esta janela continua nela.
+    vscode.window.onDidChangeWindowState((s) => {
+      if (s.focused) void panel.checkPendingResume().catch((e) => log.appendLine(`pending resume: ${(e as Error).message}`));
+    }),
   );
+  void panel.checkPendingResume().catch((e) => log.appendLine(`pending resume: ${(e as Error).message}`));
 }
 
 export function deactivate(): void {}

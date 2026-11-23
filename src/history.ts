@@ -71,6 +71,7 @@ export function cleanUserText(raw: string): HistoryEntry | undefined {
 export function turnsToEntries(turns: any[]): HistoryEntry[] {
   const out: HistoryEntry[] = [];
   for (const turn of [...turns].reverse()) {
+    let answered = false;
     for (const item of turn?.items ?? []) {
       if (item?.type === "userMessage") {
         const text = (item.content ?? [])
@@ -81,8 +82,43 @@ export function turnsToEntries(turns: any[]): HistoryEntry[] {
         if (entry) out.push(entry);
       } else if (item?.type === "agentMessage" && typeof item.text === "string" && item.text.trim()) {
         out.push({ kind: "agent", text: item.text });
+        answered = true;
       }
     }
+    // Sem isso, um pedido interrompido parece ter perdido a resposta.
+    if (turn?.status === "interrupted" && !answered) out.push({ kind: "system", text: t("sys.historyInterrupted") });
   }
   return out;
+}
+
+/** Mesma pasta? No Windows, sem diferenciar maiúsculas; em todos, sem a barra no fim. */
+export function samePath(a: string | null | undefined, b: string | null | undefined, platform: string): boolean {
+  if (!a || !b) return false;
+  const norm = (p: string) => {
+    const s = p.replace(/[\\/]+$/, "");
+    return platform === "win32" ? s.replace(/\//g, "\\").toLowerCase() : s;
+  };
+  return norm(a) === norm(b);
+}
+
+/** Nome da pasta (último trecho do caminho), para a lista com todas as pastas. */
+export function folderName(cwd: string): string {
+  return cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+}
+
+/** Retomada pedida por outra janela (a conversa era de outra pasta). */
+export interface PendingResume {
+  threadId: string;
+  cwd: string;
+  title: string;
+  at: number;
+}
+
+const PENDING_MAX_AGE_MS = 120_000;
+
+/** A conversa a retomar nesta janela: só se o pedido for desta pasta e tiver menos de 2 minutos. */
+export function pendingResumeFor(pending: PendingResume | undefined, folder: string | undefined, now: number, platform: string): string | undefined {
+  if (!pending || !folder) return undefined;
+  if (now - pending.at > PENDING_MAX_AGE_MS) return undefined;
+  return samePath(pending.cwd, folder, platform) ? pending.threadId : undefined;
 }

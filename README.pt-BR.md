@@ -79,7 +79,7 @@ No painel:
   - **Editor:** envia junto o trecho selecionado no editor. Clique para desligar.
   - **Botão redondo:** envia. Durante um pedido, interrompe.
 - Um botão repete o último pedido **um nível acima**.
-- **🕘 Histórico** (ou **SmartShift: Histórico de conversas**) lista as conversas desta pasta, do SmartShift e do chat oficial do Codex, na caixa de busca do VS Code: título, data e modelo, de 20 em 20. Escolha uma para continuar nela: o painel mostra as últimas 20 trocas (**Carregar mensagens anteriores** para mais), o nível volta pelo último modelo usado, mantendo o cache, e a conversa passa a usar as configurações do SmartShift a partir do próximo pedido.
+- **🕘 Histórico** (ou **SmartShift: Histórico de conversas**) lista as conversas desta pasta, do SmartShift e do chat oficial do Codex, na caixa de busca do VS Code: título, data e modelo, de 20 em 20. O botão no topo da lista passa para todas as pastas, como no chat oficial do Codex; uma conversa de outra pasta abre essa pasta numa janela do VS Code e continua lá. Escolha uma para continuar nela: o painel mostra as últimas 20 trocas (**Carregar mensagens anteriores** para mais), o nível volta pelo último modelo usado, mantendo o cache, e a conversa passa a usar as configurações do SmartShift a partir do próximo pedido.
 - Comandos e alterações de arquivo que precisem de aprovação abrem uma janela com **Permitir / Permitir nesta sessão / Negar**.
 
 ## Níveis padrão

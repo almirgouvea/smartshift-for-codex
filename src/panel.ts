@@ -55,7 +55,9 @@ import {
   toBackgroundMode,
   WaitOrigin,
 } from "./waiting";
-import { relativeDate, threadTitle, tierForModel, turnsToEntries } from "./history";
+import { folderName, PendingResume, pendingResumeFor, relativeDate, samePath, threadTitle, tierForModel, turnsToEntries } from "./history";
+
+const PENDING_RESUME_KEY = "smartShift.pendingResume";
 
 const DEFAULT_TIERS: Record<TierName, Tier> = {
   simple: { model: "gpt-6-luna", effort: "low" },
@@ -696,19 +698,38 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     const threads: Json[] = [];
     let cursor: string | undefined;
     let loading = false;
+    // Esta pasta (padrão) ou todas as pastas, como no Codex oficial.
+    let allFolders = false;
+    const scope = () => {
+      qp.title = allFolders ? t("history.titleAll") : t("history.titleFolder");
+      qp.buttons = [
+        {
+          iconPath: new vscode.ThemeIcon(allFolders ? "folder" : "folder-library"),
+          tooltip: allFolders ? t("history.onlyThisFolder") : t("history.allFolders"),
+        },
+      ];
+    };
+    scope();
     const load = async () => {
       if (loading) return; // Enter de novo em "Carregar mais…" enquanto carrega
       loading = true;
       qp.busy = true;
       const firstNew = threads.length;
       try {
-        const res = await client.request("thread/list", { cwd, limit: 20, sortKey: "updated_at", ...(cursor ? { cursor } : {}) });
+        const res = await client.request("thread/list", { ...(allFolders ? {} : { cwd }), limit: 20, sortKey: "updated_at", ...(cursor ? { cursor } : {}) });
         threads.push(...(res.data ?? []));
         cursor = res.nextCursor ?? undefined;
         const now = new Date();
         const items: Item[] = threads.map((th) => ({
           label: threadTitle(th),
-          description: [relativeDate(th.updatedAt, now), th.model, th.id === this.thread?.id ? t("history.current") : ""].filter(Boolean).join(" · "),
+          description: [
+            samePath(th.cwd, cwd, process.platform) ? "" : folderName(String(th.cwd ?? "")),
+            relativeDate(th.updatedAt, now),
+            th.model,
+            th.id === this.thread?.id ? t("history.current") : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
           thread: th,
         }));
         if (cursor) items.push({ label: t("history.more"), more: true, alwaysShow: true });
@@ -732,8 +753,21 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         return;
       }
       qp.hide();
+      if (!item.thread) return;
+      // De outra pasta: os arquivos e comandos dela são de lá, então continua numa janela daquela pasta.
+      if (!samePath(item.thread.cwd, cwd, process.platform)) {
+        void this.openInFolder(item.thread).catch((e) => void vscode.window.showErrorMessage((e as Error).message));
+        return;
+      }
       // A conversa que já está aberta: nada a fazer.
-      if (item.thread && item.thread.id !== this.thread?.id) void this.resumeThread(item.thread).catch((e) => this.fail(e));
+      if (item.thread.id !== this.thread?.id) void this.resumeThread(item.thread).catch((e) => this.fail(e));
+    });
+    qp.onDidTriggerButton(() => {
+      allFolders = !allFolders;
+      threads.length = 0;
+      cursor = undefined;
+      scope();
+      void load().catch(failed);
     });
     qp.onDidHide(() => qp.dispose());
     qp.show();
@@ -743,10 +777,36 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       failed(e);
       return;
     }
-    if (!threads.length) {
-      qp.hide();
-      void vscode.window.showInformationMessage(t("history.empty"));
+    // Sem conversas nesta pasta: a caixa fica aberta, porque o botão ainda mostra as das outras pastas.
+    if (!threads.length) qp.placeholder = t("history.empty");
+  }
+
+  /** Conversa de outra pasta: abre essa pasta numa janela do VS Code, que retoma a conversa ao ativar ou receber foco. */
+  private async openInFolder(thread: Json): Promise<void> {
+    const folder = String(thread.cwd ?? "");
+    const uri = vscode.Uri.file(folder);
+    try {
+      await vscode.workspace.fs.stat(uri);
+    } catch {
+      void vscode.window.showErrorMessage(t("history.folderMissing", { folder }));
+      return;
     }
+    const open = t("history.openFolderButton");
+    const choice = await vscode.window.showInformationMessage(t("history.openFolder", { folder }), { modal: true }, open);
+    if (choice !== open) return;
+    const pending: PendingResume = { threadId: thread.id, cwd: folder, title: threadTitle(thread), at: Date.now() };
+    await this.context.globalState.update(PENDING_RESUME_KEY, pending);
+    await vscode.commands.executeCommand("vscode.openFolder", uri, { forceNewWindow: true });
+  }
+
+  /** Nesta janela, retoma a conversa que outra janela pediu para continuar aqui (mesma pasta, há menos de 2 min). */
+  async checkPendingResume(): Promise<void> {
+    const pending = this.context.globalState.get<PendingResume>(PENDING_RESUME_KEY);
+    const id = pendingResumeFor(pending, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, Date.now(), process.platform);
+    if (!id || !pending) return;
+    await this.context.globalState.update(PENDING_RESUME_KEY, undefined);
+    if (this.thread?.id === id) return;
+    await this.resumeThread({ id, name: pending.title });
   }
 
   /** Retoma uma conversa anterior: como ＋ New sobre a atual, depois thread/resume e as últimas mensagens. */

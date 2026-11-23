@@ -20,7 +20,7 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 76 testes:
+`npm test` roda 80 testes:
 
 - **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
@@ -193,6 +193,8 @@ Roteiro manual (pacote 1.3.0): pendente.
 | 5 | Retomar uma conversa que teve plano | A instrução de planejamento não aparece na mensagem | |
 | 6 | "Pedir aprovação", pedir para criar um arquivo na conversa retomada | O arquivo é criado depois da aprovação | |
 | 7 | **Carregar mais…** numa pasta com mais de 20 conversas | As próximas 20 aparecem na mesma caixa | |
+| 8 | Botão da lista → todas as pastas, escolher uma conversa de outra pasta | Pergunta se abre a pasta; uma janela do VS Code abre nela e retoma a conversa | |
+| 9 | Retomar uma conversa com pedido interrompido | "Pedido interrompido" no lugar da resposta que falta | |
 
 ## Problemas encontrados e corrigidos
 
