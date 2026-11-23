@@ -202,18 +202,18 @@ Roteiro manual (22/11/2026, pacote 1.3.0), conferido também pelos registros do 
 - `model/list` informa `inputModalities`; os 10 modelos da conta aceitam `text` e `image`.
 - As extensões oficiais do Codex e do Claude Code leem a imagem colada com `FileReader.readAsDataURL` e mostram miniatura; o Codex também confere se o modelo aceita imagem.
 
-Roteiro manual (pacote 1.4.0): pendente.
+Roteiro manual (23/11/2026, pacote 1.4.0, depois das correções da revisão):
 
 | # | Conferência | Esperado | Resultado |
 |---|---|---|---|
-| 1 | Win+Shift+S, depois Ctrl+V na caixa, "o que tem nesta imagem?" | Chip com miniatura; prévia "imagem anexada"; nível médio; resposta certa | |
-| 2 | Ctrl+V de texto comum e de células copiadas do Excel | Cola o texto, sem anexo | |
-| 3 | **＋** → um PNG e um PDF, "resuma o PDF e descreva a imagem" | Dois chips; a resposta usa os dois | |
-| 4 | **×** num anexo | Ele some; a prévia volta ao nível sem imagem | |
-| 5 | Arrastar um arquivo do Explorer do VS Code segurando Shift | Vira anexo | |
-| 6 | Forçar "simples" com imagem | A prévia mostra a nota; o pedido roda no simples | |
-| 7 | Uma imagem de mais de 10 MB, ou um 11º anexo | Aviso; os outros ficam | |
-| 8 | Retomar pelo 🕘 a conversa do item 1 | "📎 imagem" na mensagem | |
+| 1 | Win+Shift+S, depois Ctrl+V na caixa, "o que tem nesta imagem?" | Chip com miniatura; prévia "imagem anexada"; nível médio; resposta certa | ✅ |
+| 2 | Ctrl+V de texto comum e de células copiadas do Excel | Cola o texto, sem anexo | ✅ |
+| 3 | **＋** → um PNG e um PDF, "resuma o PDF e descreva a imagem" | Dois chips; a resposta usa os dois | ✅ |
+| 4 | **×** num anexo | Ele some; a prévia volta ao nível sem imagem | ✅ |
+| 5 | Arrastar um arquivo do Explorer do VS Code segurando Shift | Vira anexo | ✅ |
+| 6 | Forçar "simples" com imagem | A prévia mostra a nota; o pedido roda no simples | ✅ |
+| 7 | Uma imagem de mais de 10 MB, ou um 11º anexo | Aviso; os outros ficam | ✅ |
+| 8 | Retomar pelo 🕘 a conversa do item 1 | "📎 imagem" na mensagem | ✅ |
 
 ## Problemas encontrados e corrigidos
 

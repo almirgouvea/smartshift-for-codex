@@ -202,18 +202,18 @@ Manual checklist (2026-11-22, package 1.3.0), also checked in the SmartShift and
 - `model/list` reports `inputModalities`; all 10 models on the account accept `text` and `image`.
 - The official Codex and Claude Code extensions read pasted images with `FileReader.readAsDataURL` and show a thumbnail; Codex also checks the model accepts images.
 
-Manual checklist (package 1.4.0): pending.
+Manual checklist (2026-11-23, package 1.4.0, after the review fixes):
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| 1 | Win+Shift+S, then Ctrl+V in the text box, "what is in this image?" | Chip with thumbnail; preview "image attached"; medium tier; right answer | |
-| 2 | Ctrl+V of plain text, and of cells copied from Excel | Text pasted, no attachment | |
-| 3 | **＋** → a PNG and a PDF, "summarize the PDF and describe the image" | Two chips; the answer uses both | |
-| 4 | **×** on an attachment | It goes away; the preview goes back to the tier without image | |
-| 5 | Drag a file from VS Code's Explorer holding Shift | It becomes an attachment | |
-| 6 | Force "simple" with an image | Preview shows the note; request runs on simple | |
-| 7 | An image over 10 MB, or an 11th attachment | Warning; the others stay | |
-| 8 | Resume the conversation from item 1 with 🕘 | "📎 image" in the message | |
+| 1 | Win+Shift+S, then Ctrl+V in the text box, "what is in this image?" | Chip with thumbnail; preview "image attached"; medium tier; right answer | ✅ |
+| 2 | Ctrl+V of plain text, and of cells copied from Excel | Text pasted, no attachment | ✅ |
+| 3 | **＋** → a PNG and a PDF, "summarize the PDF and describe the image" | Two chips; the answer uses both | ✅ |
+| 4 | **×** on an attachment | It goes away; the preview goes back to the tier without image | ✅ |
+| 5 | Drag a file from VS Code's Explorer holding Shift | It becomes an attachment | ✅ |
+| 6 | Force "simple" with an image | Preview shows the note; request runs on simple | ✅ |
+| 7 | An image over 10 MB, or an 11th attachment | Warning; the others stay | ✅ |
+| 8 | Resume the conversation from item 1 with 🕘 | "📎 image" in the message | ✅ |
 
 ## Problems found and fixed
 
