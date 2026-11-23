@@ -703,6 +703,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     let allFolders = false;
     const scope = () => {
       qp.title = allFolders ? t("history.titleAll") : t("history.titleFolder");
+      qp.placeholder = allFolders ? t("history.placeholderAll") : t("history.placeholder");
       qp.buttons = [
         {
           iconPath: new vscode.ThemeIcon(allFolders ? "folder" : "folder-library"),
