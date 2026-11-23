@@ -20,7 +20,7 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 80 tests:
+`npm test` runs 89 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
@@ -195,6 +195,25 @@ Manual checklist (2026-11-22, package 1.3.0), also checked in the SmartShift and
 | 7 | **Load more…** in a folder with more than 20 conversations | The next 20 show up in the same box | ✅ with "all folders" (23 conversations): **Load more…** shows up; `rag-exp-a` alone has 11 |
 | 8 | List button → all folders, pick a conversation from another folder | Asks to open that folder; a VS Code window opens there and resumes the conversation | ✅ from `rag-exp-a`, a `rag-exp-b` conversation: confirmation, `rag-exp-b` window opened, conversation resumed and the next request on the medium tier (`gpt-6.1-sol`, its last model). On the first try the other window didn't see the note saved in `globalState`; the note is now a file in the extension's data folder |
 | 9 | Resume a conversation with an interrupted request | "Request interrupted" in place of the missing answer | ✅ "Request interrupted" in place of the answer |
+
+### 10. Attachments (2026-11-23, codex-cli 0.169)
+
+- `turn/start` takes `{ type: "image", url }` with a data URL: a 64×64 red PNG sent as `data:image/png;base64,…` with "What color is this image?" got "Red" from `gpt-6-luna`. No temporary file needed.
+- `model/list` reports `inputModalities`; all 10 models on the account accept `text` and `image`.
+- The official Codex and Claude Code extensions read pasted images with `FileReader.readAsDataURL` and show a thumbnail; Codex also checks the model accepts images.
+
+Manual checklist (package 1.4.0): pending.
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | Win+Shift+S, then Ctrl+V in the text box, "what is in this image?" | Chip with thumbnail; preview "image attached"; medium tier; right answer | |
+| 2 | Ctrl+V of plain text | Text pasted, no attachment | |
+| 3 | **＋** → a PNG and a PDF, "summarize the PDF and describe the image" | Two chips; the answer uses both | |
+| 4 | **×** on an attachment | It goes away; the preview goes back to the tier without image | |
+| 5 | Drag a file from VS Code's Explorer holding Shift | It becomes an attachment | |
+| 6 | Force "simple" with an image | Preview shows the note; request runs on simple | |
+| 7 | An image over 10 MB, or an 11th attachment | Warning; the others stay | |
+| 8 | Resume the conversation from item 1 with 🕘 | "📎 image" in the message | |
 
 ## Problems found and fixed
 

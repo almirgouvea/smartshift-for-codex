@@ -20,7 +20,7 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 80 testes:
+`npm test` roda 89 testes:
 
 - **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
@@ -195,6 +195,25 @@ Roteiro manual (22/11/2026, pacote 1.3.0), conferido também pelos registros do 
 | 7 | **Carregar mais…** numa pasta com mais de 20 conversas | As próximas 20 aparecem na mesma caixa | ✅ com "todas as pastas" (23 conversas): **Carregar mais…** aparece; `rag-exp-a` sozinha tem 11 |
 | 8 | Botão da lista → todas as pastas, escolher uma conversa de outra pasta | Pergunta se abre a pasta; uma janela do VS Code abre nela e retoma a conversa | ✅ de `rag-exp-a`, uma conversa de `rag-exp-b`: confirmação, janela de `rag-exp-b` aberta, conversa retomada e o próximo pedido no nível médio (`gpt-6.1-sol`, o último modelo dela). Na primeira tentativa a outra janela não via o recado gravado no `globalState`; o recado passou a ser um arquivo na pasta de dados da extensão |
 | 9 | Retomar uma conversa com pedido interrompido | "Pedido interrompido" no lugar da resposta que falta | ✅ "Pedido interrompido" no lugar da resposta |
+
+### 10. Anexos (23/11/2026, codex-cli 0.169)
+
+- `turn/start` aceita `{ type: "image", url }` com *data URL*: um PNG vermelho de 64×64 enviado como `data:image/png;base64,…` com "Qual é a cor desta imagem?" recebeu "Vermelha" do `gpt-6-luna`. Não precisa de arquivo temporário.
+- `model/list` informa `inputModalities`; os 10 modelos da conta aceitam `text` e `image`.
+- As extensões oficiais do Codex e do Claude Code leem a imagem colada com `FileReader.readAsDataURL` e mostram miniatura; o Codex também confere se o modelo aceita imagem.
+
+Roteiro manual (pacote 1.4.0): pendente.
+
+| # | Conferência | Esperado | Resultado |
+|---|---|---|---|
+| 1 | Win+Shift+S, depois Ctrl+V na caixa, "o que tem nesta imagem?" | Chip com miniatura; prévia "imagem anexada"; nível médio; resposta certa | |
+| 2 | Ctrl+V de texto comum | Cola o texto, sem anexo | |
+| 3 | **＋** → um PNG e um PDF, "resuma o PDF e descreva a imagem" | Dois chips; a resposta usa os dois | |
+| 4 | **×** num anexo | Ele some; a prévia volta ao nível sem imagem | |
+| 5 | Arrastar um arquivo do Explorer do VS Code segurando Shift | Vira anexo | |
+| 6 | Forçar "simples" com imagem | A prévia mostra a nota; o pedido roda no simples | |
+| 7 | Uma imagem de mais de 10 MB, ou um 11º anexo | Aviso; os outros ficam | |
+| 8 | Retomar pelo 🕘 a conversa do item 1 | "📎 imagem" na mensagem | |
 
 ## Problemas encontrados e corrigidos
 

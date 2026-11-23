@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- Attachments: paste screenshots with **Ctrl+V**, pick images or files with **＋**, or drag files into the text box. Chips with thumbnail and **×** above the text.
+- Requests with an image go to at least the `smartShift.imageMinTier` tier (default medium). A tier you force is kept, with a note; if the model doesn't accept images, the request isn't sent and the attachments stay.
+- Pasted images go to Codex embedded, with no temporary files; picked images and other files go by path.
+- The history shows "📎 image" and file names on requests that had attachments.
+
 ## 1.3.0
 
 - Conversation history: **🕘** in the panel (or **SmartShift: Conversation history**) lists this folder's conversations, including the official Codex chat's, 20 at a time with search. Picking one resumes it in Codex: the panel shows the last 20 exchanges with **Load earlier messages**, the tier comes back from the last model used, and the conversation gets SmartShift's settings (access, instructions, subagent model, waiting without tokens).

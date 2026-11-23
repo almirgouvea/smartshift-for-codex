@@ -81,6 +81,7 @@ In the panel:
   - **Editor:** sends the code selected in the editor along with the request. Click to turn it off.
   - **Round button:** sends. During a request, it stops the request.
 - A button retries the last request **one tier up**.
+- **Attachments:** paste a screenshot with **Ctrl+V**, use **＋** to pick images or files, or drag files into the text box (from VS Code's Explorer, hold **Shift**). They show as chips above the text, with a thumbnail and **×**. Requests with an image go to at least the `smartShift.imageMinTier` tier (default *medium*), and the preview says "image attached". Up to 10 attachments, images up to 10 MB.
 - **🕘 History** (or **SmartShift: Conversation history**) lists this folder's conversations, from SmartShift and from the official Codex chat, in VS Code's search box: title, date and model, 20 at a time. The button at the top of the list switches to all folders, like the official Codex chat; a conversation from another folder opens that folder in a VS Code window and continues there. Pick one to continue it: the panel shows its last 20 exchanges (**Load earlier messages** for more), the tier comes back from the last model used, so the cache is kept, and the conversation gets SmartShift's settings from the next request on.
 - Commands and file changes that need approval open a dialog with **Allow / Allow for this session / Deny**.
 
@@ -116,6 +117,7 @@ In the panel:
 | `smartShift.tiers` | Model and effort for each tier |
 | `smartShift.planExecute` | `when`: `complex` or `never`. `planner`: who plans. `executor`: tier that executes. `autoExecute`: execute without asking. `explorer` (experimental): the planner delegates reading the files to a subagent |
 | `smartShift.subagentTier` | Tier whose model subagents use: `simple` (default), `medium`, `complex` or `inherit` (same model as the conversation) |
+| `smartShift.imageMinTier` | Minimum tier for requests with an image: `simple`, `medium` (default) or `complex`. A tier you force is kept, with a note |
 | `smartShift.subagentWaitMinutes` | Minimum time the main model waits for a subagent before checking on it (default `10`, `0` = Codex default) |
 | `smartShift.backgroundCommands` | When a long command outlives the request: `continue` (start a new request with the result, default), `notify` (show the result with a **Continue** button) or `off` |
 | `smartShift.signals` | Limits that raise the conversation tier (`0` disables) |
@@ -136,7 +138,7 @@ On Windows, Codex can only edit files (`workspace-write`) after the **Windows sa
 - The classifier uses fixed rules, not a model. Keywords are in English and Portuguese.
 - A resumed conversation shows only the messages of earlier requests, not their commands and file changes. Don't keep the same conversation open in the official Codex chat at the same time.
 - Server requests other than approving commands and file changes (questions to the user, MCP elicitation) are declined.
-- No image attachments.
+- Pasting a file that isn't an image with Ctrl+V isn't supported (VS Code doesn't give the panel its path): use **＋** or drag it.
 - Waits for background commands live in memory: closing VS Code loses them, and **Cancel** doesn't stop the command itself.
 
 ## Development
