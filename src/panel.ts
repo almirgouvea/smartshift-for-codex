@@ -57,7 +57,8 @@ import {
 } from "./waiting";
 import { folderName, PendingResume, pendingResumeFor, relativeDate, samePath, threadTitle, tierForModel, turnsToEntries } from "./history";
 
-const PENDING_RESUME_KEY = "smartShift.pendingResume";
+/** Recado entre janelas: um arquivo na pasta de dados da extensão fica visível para todas na hora. */
+const PENDING_RESUME_FILE = "pending-resume.json";
 
 const DEFAULT_TIERS: Record<TierName, Tier> = {
   simple: { model: "gpt-6-luna", effort: "low" },
@@ -756,6 +757,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       if (!item.thread) return;
       // De outra pasta: os arquivos e comandos dela são de lá, então continua numa janela daquela pasta.
       if (!samePath(item.thread.cwd, cwd, process.platform)) {
+        this.log.appendLine(`history: conversation ${item.thread.id} is from ${item.thread.cwd}`);
         void this.openInFolder(item.thread).catch((e) => void vscode.window.showErrorMessage((e as Error).message));
         return;
       }
@@ -795,16 +797,37 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     const choice = await vscode.window.showInformationMessage(t("history.openFolder", { folder }), { modal: true }, open);
     if (choice !== open) return;
     const pending: PendingResume = { threadId: thread.id, cwd: folder, title: threadTitle(thread), at: Date.now() };
-    await this.context.globalState.update(PENDING_RESUME_KEY, pending);
+    await vscode.workspace.fs.createDirectory(this.context.globalStorageUri);
+    await vscode.workspace.fs.writeFile(this.pendingResumeUri(), Buffer.from(JSON.stringify(pending), "utf8"));
+    this.log.appendLine(`history: opening ${folder} to resume ${pending.threadId}`);
     await vscode.commands.executeCommand("vscode.openFolder", uri, { forceNewWindow: true });
+  }
+
+  private pendingResumeUri(): vscode.Uri {
+    return vscode.Uri.joinPath(this.context.globalStorageUri, PENDING_RESUME_FILE);
   }
 
   /** Nesta janela, retoma a conversa que outra janela pediu para continuar aqui (mesma pasta, há menos de 2 min). */
   async checkPendingResume(): Promise<void> {
-    const pending = this.context.globalState.get<PendingResume>(PENDING_RESUME_KEY);
-    const id = pendingResumeFor(pending, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, Date.now(), process.platform);
-    if (!id || !pending) return;
-    await this.context.globalState.update(PENDING_RESUME_KEY, undefined);
+    let pending: PendingResume | undefined;
+    try {
+      pending = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(this.pendingResumeUri())).toString("utf8"));
+    } catch {
+      return; // sem recado
+    }
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const id = pendingResumeFor(pending, folder, Date.now(), process.platform);
+    if (!id || !pending) {
+      if (pending && Date.now() - pending.at > 120_000) {
+        await vscode.workspace.fs.delete(this.pendingResumeUri()).then(undefined, () => undefined); // recado vencido
+      } else {
+        this.log.appendLine(`history: pending resume for ${pending?.cwd} is not for this window (${folder ?? "no folder"})`);
+      }
+      return;
+    }
+    // Apaga antes de retomar: outra janela da mesma pasta não retoma de novo.
+    await vscode.workspace.fs.delete(this.pendingResumeUri()).then(undefined, () => undefined);
+    this.log.appendLine(`history: resuming ${id} requested by another window`);
     if (this.thread?.id === id) return;
     await this.resumeThread({ id, name: pending.title });
   }
