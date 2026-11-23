@@ -7,6 +7,8 @@ import {
   accessModeOf,
   accessSettings,
   accessTarget,
+  acceptsImages,
+  applyImageFloor,
   turnSandboxPolicy,
   classify,
   combineUsage,
@@ -55,6 +57,7 @@ import {
   toBackgroundMode,
   WaitOrigin,
 } from "./waiting";
+import { acceptAttachment, Attachment, buildInput, hasImage, isImageName, parseAttachments } from "./attachments";
 import { folderName, PendingResume, pendingResumeFor, relativeDate, samePath, threadTitle, tierForModel, turnsToEntries } from "./history";
 
 /** Recado entre janelas: um arquivo na pasta de dados da extensão fica visível para todas na hora. */
@@ -76,6 +79,8 @@ interface Route {
   score?: number;
   reasons: string[];
   notes: string[];
+  /** Há imagem e o modelo que a recebe não aceita imagem: o envio é bloqueado. */
+  blockedForImage?: boolean;
 }
 
 interface Selection {
@@ -151,7 +156,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private thread?: ThreadState;
   private turn?: TurnState;
   private pendingPlan?: PendingPlan;
-  private lastPrompt?: { text: string; tier: TierName };
+  private lastPrompt?: { text: string; tier: TierName; attachments: Attachment[] };
   private lastStatus?: Json;
   /** Conversas abandonadas por "nova conversa" e os subagentes delas: os eventos delas são ignorados. */
   private readonly retired = new Set<string>();
@@ -227,12 +232,30 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       case "preview":
         this.post({
           type: "preview",
-          route: this.route(m.text ?? "", m.override as Override, m.useSelection !== false ? this.selection() : undefined),
+          route: this.route(m.text ?? "", m.override as Override, m.useSelection !== false ? this.selection() : undefined, undefined, !!m.hasImage),
         });
         break;
       case "send":
-        await this.send(String(m.text ?? ""), m.override as Override, undefined, m.useSelection !== false);
+        await this.send(String(m.text ?? ""), m.override as Override, undefined, m.useSelection !== false, parseAttachments(m.attachments));
         break;
+      case "pickAttachments": {
+        const uris = await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: t("ui.attachTitle") });
+        if (uris?.length) await this.addPathAttachments(uris, Number(m.count) || 0);
+        break;
+      }
+      case "droppedUris": {
+        const uris = (Array.isArray(m.uris) ? m.uris : [])
+          .map((u: unknown) => {
+            try {
+              return vscode.Uri.parse(String(u).trim(), true);
+            } catch {
+              return undefined;
+            }
+          })
+          .filter((u: vscode.Uri | undefined): u is vscode.Uri => !!u && u.scheme === "file");
+        if (uris.length) await this.addPathAttachments(uris, Number(m.count) || 0);
+        break;
+      }
       case "setAccess":
         await this.setAccess(m.mode as AccessMode);
         break;
@@ -424,6 +447,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
           isDefault: !!m.isDefault,
           defaultReasoningEffort: m.defaultReasoningEffort,
           supportedReasoningEfforts: (m.supportedReasoningEfforts ?? []).map((e: Json) => e.reasoningEffort),
+          inputModalities: Array.isArray(m.inputModalities) ? m.inputModalities : undefined,
         });
       }
       cursor = page.nextCursor;
@@ -561,13 +585,13 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   // ---------- Roteamento ----------
 
-  private route(text: string, override: Override, sel: Selection | undefined, forced?: TierName): Route {
+  private route(text: string, override: Override, sel: Selection | undefined, forced?: TierName, image = false): Route {
     const config = this.routerConfig();
     const plan = this.planConfig();
     const floor = this.thread?.floor ?? "simple";
 
     const classified = !forced && override === "auto" ? classify(text, config, { selectionLines: sel?.lines }) : undefined;
-    const d = forced
+    let d = forced
       ? { tier: forced, plan: false, auto: false, reasons: [t("decide.manualUp")] }
       : decide({
           classified,
@@ -577,6 +601,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
           planWhen: plan.when,
           executor: plan.executor,
         });
+    // Com imagem, pelo menos o nível de smartShift.imageMinTier (padrão: médio).
+    if (image) d = applyImageFloor(d, toTierName(this.cfg().get("imageMinTier", "medium")) ?? "medium");
 
     const exec = resolveTier(config.tiers[d.tier], this.models);
     const notes = [...exec.notes];
@@ -593,6 +619,11 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       notes.push(t("note.modelSwitch", { from: this.thread.lastModel, to: first }));
     }
 
+    // Quem recebe a imagem é o primeiro modelo do pedido (o planejador, no planejar → executar).
+    const receiver = planner?.model ?? exec.model;
+    const blockedForImage = image && !acceptsImages(this.models.find((m) => m.id === receiver));
+    if (blockedForImage) notes.push(t("note.noImageSupport", { model: receiver }));
+
     return {
       tier: d.tier,
       model: exec.model,
@@ -602,6 +633,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       score: classified?.score,
       reasons: d.reasons,
       notes,
+      blockedForImage,
     };
   }
 
@@ -908,10 +940,11 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     this.post({ type: "history", items: turnsToEntries(res.data ?? []), more: !!this.historyCursor, prepend: older });
   }
 
-  private async send(text: string, override: Override, forced?: TierName, useSelection = true): Promise<void> {
-    if (!text.trim()) return;
+  private async send(text: string, override: Override, forced?: TierName, useSelection = true, attachments: Attachment[] = []): Promise<void> {
+    if (!text.trim() && !attachments.length) return;
     if (this.turn || this.sending) {
       void vscode.window.showInformationMessage(t("msg.busy"));
+      this.post({ type: "sendBlocked" }); // o texto e os anexos voltam para a caixa
       return;
     }
     // Mostra "Codex trabalhando" já, e não aceita um segundo envio enquanto o Codex abre a conversa:
@@ -920,7 +953,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     this.sending = true;
     this.post({ type: "busy", busy: true });
     try {
-      await this.prepareAndSend(gen, text, override, forced, useSelection);
+      const sent = await this.prepareAndSend(gen, text, override, forced, useSelection, attachments);
+      if (!sent && gen === this.generation) this.post({ type: "sendBlocked" });
     } finally {
       if (gen === this.generation) {
         this.sending = false;
@@ -929,23 +963,35 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     }
   }
 
-  private async prepareAndSend(gen: number, text: string, override: Override, forced: TierName | undefined, useSelection: boolean): Promise<void> {
+  /** Prepara e envia. Devolve false quando o pedido não saiu (o texto e os anexos voltam para a caixa). */
+  private async prepareAndSend(
+    gen: number,
+    text: string,
+    override: Override,
+    forced: TierName | undefined,
+    useSelection: boolean,
+    attachments: Attachment[],
+  ): Promise<boolean> {
     await this.ensureServer();
-    if (!this.client) return; // Codex ausente ou sem pasta: o painel já mostra o motivo
+    if (!this.client) return false; // Codex ausente ou sem pasta: o painel já mostra o motivo
     if (this.models.length === 0) await this.refreshAccount();
-    if (this.models.length === 0) return; // ainda sem login
+    if (this.models.length === 0) return false; // ainda sem login
 
     const sel = forced || !useSelection ? undefined : this.selection();
     await this.ensureThread(gen);
-    if (gen !== this.generation || !this.thread) return; // Nova conversa ou ■ durante a preparação
-    const route = this.route(text, override, sel, forced);
+    if (gen !== this.generation || !this.thread) return false; // Nova conversa ou ■ durante a preparação
+    const route = this.route(text, override, sel, forced, hasImage(attachments));
+    if (route.blockedForImage) {
+      void vscode.window.showWarningMessage(route.notes[route.notes.length - 1]);
+      return false;
+    }
     const input = text + (sel?.block ?? "");
 
-    this.lastPrompt = { text, tier: route.tier };
+    this.lastPrompt = { text, tier: route.tier, attachments };
     this.autoInARow = 0;
     this.limitNoted = false;
     this.pendingPlan = undefined;
-    this.post({ type: "userMessage", text, route, selection: sel?.label });
+    this.post({ type: "userMessage", text, route, selection: sel?.label, attachments: attachments.map((a) => a.name) });
     this.log.appendLine(
       `request → ${route.plan ? `plan ${route.plan.model}/${route.plan.effort}, execute ` : ""}${route.tier} (${route.model}, ${route.effort}) ` +
         `score=${route.score ?? "-"} [${route.reasons.join("; ")}]`,
@@ -953,10 +999,41 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
     if (route.plan) {
       this.pendingPlan = { tier: route.tier, model: route.model, effort: route.effort };
-      await this.startTurn("plan", route.tier, route.plan.model, route.plan.effort, input + planInstructions(this.planConfig().explorer), false);
+      await this.startTurn("plan", route.tier, route.plan.model, route.plan.effort, input + planInstructions(this.planConfig().explorer), false, undefined, attachments);
     } else {
-      await this.startTurn("normal", route.tier, route.model, route.effort, input, !route.auto);
+      await this.startTurn("normal", route.tier, route.model, route.effort, input, !route.auto, undefined, attachments);
     }
+    return true;
+  }
+
+  /** Arquivos escolhidos no + ou arrastados do Explorer: imagens ganham miniatura, todos passam pelos limites. */
+  private async addPathAttachments(uris: vscode.Uri[], current: number): Promise<void> {
+    const items: Json[] = [];
+    for (const uri of uris) {
+      const name = uri.path.split("/").pop() || uri.fsPath;
+      const image = isImageName(name);
+      let size = 0;
+      try {
+        const st = await vscode.workspace.fs.stat(uri);
+        if (st.type & vscode.FileType.Directory) continue;
+        size = st.size;
+      } catch {
+        continue;
+      }
+      const refused = acceptAttachment(name, size, image, current + items.length);
+      if (refused) {
+        this.post({ type: "attachmentRejected", text: refused });
+        continue;
+      }
+      if (image) {
+        const ext = name.split(".").pop()!.toLowerCase().replace("jpg", "jpeg");
+        const bytes = await vscode.workspace.fs.readFile(uri);
+        items.push({ kind: "image", name, path: uri.fsPath, thumb: `data:image/${ext};base64,${Buffer.from(bytes).toString("base64")}` });
+      } else {
+        items.push({ kind: "file", name, path: uri.fsPath });
+      }
+    }
+    if (items.length) this.post({ type: "attachments", items });
   }
 
   private async executePlan(): Promise<void> {
@@ -973,7 +1050,16 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     await this.startTurn("execute", p.tier, p.model, p.effort, executePrompt(), false);
   }
 
-  private async startTurn(kind: TurnKind, tier: TierName, model: string, effort: string, text: string, forced: boolean, signalKind?: SignalKind): Promise<void> {
+  private async startTurn(
+    kind: TurnKind,
+    tier: TierName,
+    model: string,
+    effort: string,
+    text: string,
+    forced: boolean,
+    signalKind?: SignalKind,
+    attachments: Attachment[] = [],
+  ): Promise<void> {
     const thread = this.thread!;
     this.turn = {
       kind,
@@ -993,7 +1079,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     try {
       const res = await this.client!.request("turn/start", {
         threadId: thread.id,
-        input: [{ type: "text", text }],
+        input: buildInput(text, attachments),
         model,
         effort,
         // O sandbox passado aqui vale para os próximos turnos também, então é sempre explícito:
@@ -1028,7 +1114,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     if (!this.lastPrompt) return;
     const up = nextTier(this.lastPrompt.tier);
     if (!up) return;
-    await this.send(this.lastPrompt.text, "auto", up);
+    await this.send(this.lastPrompt.text, "auto", up, true, this.lastPrompt.attachments);
   }
 
   private async interrupt(): Promise<void> {
@@ -1378,7 +1464,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 <html lang="${getLocale() === "pt" ? "pt-BR" : "en"}">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; img-src data:; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${css}">
 </head>

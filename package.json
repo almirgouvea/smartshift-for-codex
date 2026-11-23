@@ -276,6 +276,16 @@
           ],
           "markdownDescription": "%cfg.subagentTier%"
         },
+        "smartShift.imageMinTier": {
+          "type": "string",
+          "enum": [
+            "simple",
+            "medium",
+            "complex"
+          ],
+          "default": "medium",
+          "markdownDescription": "%cfg.imageMinTier%"
+        },
         "smartShift.subagentWaitMinutes": {
           "type": "number",
           "default": 10,
