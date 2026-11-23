@@ -136,3 +136,15 @@ Script descartável: `scratchpad/spike_hist.py`.
 - Os textos exatos nas duas línguas, no estilo do `i18n.ts`.
 - O formato da data relativa, dentro do padrão acima.
 - O visual do botão "Carregar mensagens anteriores", no estilo dos botões `link` atuais.
+
+## Adendo (2026-11-23): conversas de todas as pastas e pedidos interrompidos
+
+Pedido depois do teste manual: o Codex oficial lista as conversas de todas as pastas (23 nesta máquina), e o SmartShift só as da pasta aberta (11 em `rag-exp-a`). A pessoa escolheu a opção (b).
+
+- **Botão na lista.** A caixa ganha um botão que alterna entre "esta pasta" (padrão) e "todas as pastas". Em "todas as pastas", `thread/list` vai sem `cwd`, e as conversas de outras pastas mostram o nome da pasta antes da data.
+- **Conversa da mesma pasta:** retoma aqui, como antes. A comparação de caminhos ignora maiúsculas e minúsculas no Windows e a barra no fim.
+- **Conversa de outra pasta:** uma confirmação ("Abrir a pasta X numa janela do VS Code e continuar lá?").
+  - Ao confirmar, a extensão guarda `{ threadId, cwd, title, at }` no `globalState` e abre a pasta numa janela nova (`vscode.openFolder` com `forceNewWindow`).
+  - A janela daquela pasta (nova, ou já aberta e que recebe o foco) retoma a conversa ao ativar ou ao receber foco, desde que o pedido tenha menos de 2 minutos e a pasta seja a mesma.
+  - Se a pasta não existir mais, aparece um erro e nada é aberto.
+- **Pedidos interrompidos:** um pedido interrompido sem resposta mostra a linha do sistema "Pedido interrompido" no lugar da resposta, para não parecer que a resposta sumiu.
