@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dictionary, MessageKey, setLocale, t } from "../i18n";
-import { accessModeOf, accessSettings, accessTarget, turnSandboxPolicy, classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, recordSubagentUsage, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
+import { dictionary, MessageKey, setLocale, t, tierLabel } from "../i18n";
+import { acceptsImages, applyImageFloor, accessModeOf, accessSettings, accessTarget, turnSandboxPolicy, classify, decide, escalationSignals, maxTier, nextTier, normalizeTierKeys, resolveTier, planInstructions, signalsForTurn, recordSubagentUsage, subagentEvent, subagentSetup, toSubagentChoice, combineUsage, usageDelta, toTierName, trackCommand, RouterConfig, ModelInfo, DecideInput, TurnStats } from "../router";
 
 const config: RouterConfig = {
   tiers: {
@@ -419,4 +419,25 @@ test("singular e plural das chamadas na linha de uso", () => {
   assert.equal(t("ui.subCalls.one", { n: 1 }), "1 chamada");
   assert.equal(t("ui.subCalls.other", { n: 3 }), "3 chamadas");
   assert.ok(!t("ui.usageSubagents").includes("chamadas"));
+});
+
+test("com imagem, o automático sobe ao mínimo e o forçado só ganha uma nota", () => {
+  const up = applyImageFloor({ tier: "simple", auto: true, plan: false, reasons: [] }, "medium");
+  assert.equal(up.tier, "medium");
+  assert.ok(up.reasons.includes(t("reason.image")));
+  const high = applyImageFloor({ tier: "complex", auto: true, plan: false, reasons: [] }, "medium");
+  assert.equal(high.tier, "complex");
+  assert.equal(high.reasons.length, 0);
+  const forced = applyImageFloor({ tier: "simple", auto: false, plan: false, reasons: [] }, "medium");
+  assert.equal(forced.tier, "simple");
+  assert.ok(forced.reasons.includes(t("decide.imageBelowMin", { tier: tierLabel("medium") })));
+  assert.equal(applyImageFloor({ tier: "simple", auto: true, plan: true, reasons: [] }, "medium").tier, "medium");
+});
+
+test("modelo aceita imagem pelo inputModalities (sem a informação, aceita)", () => {
+  const base = { id: "m", isDefault: false, defaultReasoningEffort: "low", supportedReasoningEfforts: ["low"] };
+  assert.equal(acceptsImages({ ...base, inputModalities: ["text"] }), false);
+  assert.equal(acceptsImages({ ...base, inputModalities: ["text", "image"] }), true);
+  assert.equal(acceptsImages(base), true);
+  assert.equal(acceptsImages(undefined), true);
 });

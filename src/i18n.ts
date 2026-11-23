@@ -89,6 +89,13 @@ const en = {
   "prompt.continuation": "The background command(s) you started have finished. Continue the task using these results.",
   "prompt.continuationItem": "\n\n$ {command}\nExit code: {exitCode} · Duration: {duration} s\nLast output:\n```\n{output}\n```",
   "prompt.selection": "Selected code ({label}):",
+  "prompt.attachmentsOnly": "Look at the attachment.",
+  "reason.image": "image attached",
+  "decide.imageBelowMin": "image attached: the minimum for images is {tier}",
+  "attach.tooMany": "Up to {n} attachments per request.",
+  "attach.tooBig": "{name} is larger than {mb} MB.",
+  "attach.empty": "{name} is empty.",
+  "attach.unsupported": "{name}: only images can be pasted; use + for other files.",
 
   // Servidor
   "server.exitedDuring": "codex app-server exited during {method}",
@@ -324,6 +331,13 @@ const pt: Record<MessageKey, string> = {
   "prompt.continuation": "O(s) comando(s) em segundo plano que você iniciou terminaram. Continue a tarefa usando estes resultados.",
   "prompt.continuationItem": "\n\n$ {command}\nCódigo de saída: {exitCode} · Duração: {duration} s\nFim da saída:\n```\n{output}\n```",
   "prompt.selection": "Trecho selecionado ({label}):",
+  "prompt.attachmentsOnly": "Veja o anexo.",
+  "reason.image": "imagem anexada",
+  "decide.imageBelowMin": "imagem anexada: o mínimo para imagem é {tier}",
+  "attach.tooMany": "No máximo {n} anexos por pedido.",
+  "attach.tooBig": "{name} passa de {mb} MB.",
+  "attach.empty": "{name} está vazio.",
+  "attach.unsupported": "{name}: só imagens podem ser coladas; use + para outros arquivos.",
 
   "server.exitedDuring": "codex app-server encerrou durante {method}",
   "server.spawnFailed": 'não foi possível iniciar "{cmd}": {error}',
