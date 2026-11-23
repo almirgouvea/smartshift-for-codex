@@ -55,6 +55,10 @@ import {
   toBackgroundMode,
   WaitOrigin,
 } from "./waiting";
+import { folderName, PendingResume, pendingResumeFor, relativeDate, samePath, threadTitle, tierForModel, turnsToEntries } from "./history";
+
+/** Recado entre janelas: um arquivo na pasta de dados da extensão fica visível para todas na hora. */
+const PENDING_RESUME_FILE = "pending-resume.json";
 
 const DEFAULT_TIERS: Record<TierName, Tier> = {
   simple: { model: "gpt-6-luna", effort: "low" },
@@ -166,6 +170,12 @@ export class RouterPanel implements vscode.WebviewViewProvider {
   private limitNoted = false;
   /** O chip de acesso está gravando as duas configurações. */
   private updatingAccess = false;
+  /** Cursor para os pedidos anteriores da conversa retomada. */
+  private historyCursor?: string;
+  /** Conversa sendo retomada agora (um resultado descartado dela não pode aposentá-la). */
+  private resumingId?: string;
+  /** Quem espera o webview ficar pronto (retomar pelo comando com o painel ainda fechado). */
+  private readyWaiters: (() => void)[] = [];
   /** Resultados avisados (modo notify) esperando o clique em Continuar. */
   private notified?: { done: FinishedCommand[]; origin: WaitOrigin };
 
@@ -211,6 +221,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         this.postAccess();
         this.postWaiting();
         if (this.lastStatus) this.post(this.lastStatus);
+        for (const resolve of this.readyWaiters.splice(0)) resolve();
         await this.ensureServer();
         break;
       case "preview":
@@ -242,6 +253,18 @@ export class RouterPanel implements vscode.WebviewViewProvider {
         break;
       case "cancelWaits":
         this.cancelWaits();
+        break;
+      case "openHistory":
+        await this.showHistory();
+        break;
+      case "historyMore":
+        try {
+          await this.loadHistoryPage(true);
+        } catch (e) {
+          this.log.appendLine(`history: ${(e as Error).message}`);
+          this.post({ type: "note", kind: "error", text: t("note.historyLoadFailed", { error: (e as Error).message }) });
+          this.post({ type: "history", items: [], more: true, prepend: true }); // o botão volta para tentar de novo
+        }
         break;
       case "continueBackground":
         await this.continueNotified();
@@ -598,8 +621,25 @@ export class RouterPanel implements vscode.WebviewViewProvider {
 
   // ---------- Conversa ----------
 
-  private async ensureThread(): Promise<ThreadState> {
+  private async ensureThread(gen = this.generation): Promise<ThreadState | undefined> {
     if (this.thread) return this.thread;
+    const { state, readOnly } = await this.openThread("thread/start", {});
+    if (gen !== this.generation) {
+      // ＋ New ou uma retomada enquanto o Codex abria: esta conversa não é mais a do painel.
+      this.retired.add(state.id);
+      return undefined;
+    }
+    this.thread = state;
+    if (readOnly) this.post({ type: "note", kind: "info", text: t("note.readOnly") });
+    return state;
+  }
+
+  /**
+   * Abre (thread/start) ou retoma (thread/resume) uma conversa com as configurações da extensão: acesso,
+   * instruções (com o modo dos comandos em segundo plano), modelo dos subagentes e espera longa.
+   * Não altera `this.thread`: quem chama decide se o resultado ainda vale.
+   */
+  private async openThread(method: "thread/start" | "thread/resume", extra: Json): Promise<{ res: Json; state: ThreadState; readOnly: boolean }> {
     const cfg = this.cfg();
     // null = automático (instrução contra consultas de 1 s no Windows); "" desliga. A de comandos em segundo plano é somada.
     const custom = cfg.get<string | null>("developerInstructions", null);
@@ -608,8 +648,9 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     // Subagentes rodam no modelo de um nível (padrão: simples). Só dá para definir ao abrir a conversa.
     const sub = subagentSetup(toSubagentChoice(cfg.get("subagentTier", "simple")), this.routerConfig().tiers, this.models);
     const wait = subagentWaitConfig(cfg.get("subagentWaitMinutes", 10));
-    const start = (config: Record<string, unknown> | undefined) =>
-      this.client!.request("thread/start", {
+    const call = (config: Record<string, unknown> | undefined) =>
+      this.client!.request(method, {
+        ...extra,
         cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null,
         sandbox: cfg.get("sandbox", "workspace-write"),
         approvalPolicy: cfg.get("approvalPolicy", "on-request"),
@@ -618,14 +659,14 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       });
     let res: Json;
     try {
-      res = await start(threadConfig(sub.config?.agents, wait));
+      res = await call(threadConfig(sub.config?.agents, wait));
     } catch (e) {
       // Um Codex que não conheça o prazo dos subagentes não pode impedir a conversa de abrir.
       if (!wait) throw e;
-      this.log.appendLine(`thread/start without features.multi_agent_v2: ${(e as Error).message}`);
-      res = await start(threadConfig(sub.config?.agents, undefined));
+      this.log.appendLine(`${method} without features.multi_agent_v2: ${(e as Error).message}`);
+      res = await call(threadConfig(sub.config?.agents, undefined));
     }
-    this.thread = {
+    const state: ThreadState = {
       id: res.thread.id as string,
       floor: "simple",
       floorReasons: [],
@@ -635,13 +676,236 @@ export class RouterPanel implements vscode.WebviewViewProvider {
       waits: new BackgroundWaits(),
       backgroundMode,
     };
-    this.log.appendLine(`thread started: ${this.thread.id} (sandbox ${res.sandbox?.type})`);
+    this.log.appendLine(`${method === "thread/start" ? "thread started" : "thread resumed"}: ${state.id} (sandbox ${res.sandbox?.type})`);
     this.log.appendLine(`subagents: ${sub.model ? `${sub.model} (${sub.effort})` : "inherit"}${sub.notes.length ? ` [${sub.notes.join("; ")}]` : ""}`);
     this.log.appendLine(`subagent wait: ${wait ? `${wait.min_wait_timeout_ms / 60000} min` : "Codex default"}`);
-    if (cfg.get("sandbox") === "workspace-write" && res.sandbox?.type === "readOnly") {
-      this.post({ type: "note", kind: "info", text: t("note.readOnly") });
+    // A nota de só leitura fica com quem chama: o resultado pode ser descartado (＋ New no meio).
+    const readOnly = cfg.get("sandbox") === "workspace-write" && res.sandbox?.type === "readOnly";
+    return { res, state, readOnly };
+  }
+
+  // ---------- Histórico ----------
+
+  /** Lista as conversas desta pasta na caixa de busca do VS Code e retoma a escolhida. */
+  async showHistory(): Promise<void> {
+    await this.ensureServer();
+    const client = this.client;
+    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!client || !cwd) return;
+    type Item = vscode.QuickPickItem & { thread?: Json; more?: boolean };
+    const qp = vscode.window.createQuickPick<Item>();
+    qp.placeholder = t("history.placeholder");
+    qp.matchOnDescription = true;
+    const threads: Json[] = [];
+    let cursor: string | undefined;
+    let loading = false;
+    // Esta pasta (padrão) ou todas as pastas, como no Codex oficial.
+    let allFolders = false;
+    const scope = () => {
+      qp.title = allFolders ? t("history.titleAll") : t("history.titleFolder");
+      qp.placeholder = allFolders ? t("history.placeholderAll") : t("history.placeholder");
+      qp.buttons = [
+        {
+          iconPath: new vscode.ThemeIcon(allFolders ? "folder" : "folder-library"),
+          tooltip: allFolders ? t("history.onlyThisFolder") : t("history.allFolders"),
+        },
+      ];
+    };
+    scope();
+    const load = async () => {
+      if (loading) return; // Enter de novo em "Carregar mais…" enquanto carrega
+      loading = true;
+      qp.busy = true;
+      const firstNew = threads.length;
+      try {
+        const res = await client.request("thread/list", { ...(allFolders ? {} : { cwd }), limit: 20, sortKey: "updated_at", ...(cursor ? { cursor } : {}) });
+        threads.push(...(res.data ?? []));
+        cursor = res.nextCursor ?? undefined;
+        const now = new Date();
+        const items: Item[] = threads.map((th) => ({
+          label: threadTitle(th),
+          description: [
+            samePath(th.cwd, cwd, process.platform) ? "" : folderName(String(th.cwd ?? "")),
+            relativeDate(th.updatedAt, now),
+            th.model,
+            th.id === this.thread?.id ? t("history.current") : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          thread: th,
+        }));
+        if (cursor) items.push({ label: t("history.more"), more: true, alwaysShow: true });
+        qp.items = items;
+        // Depois de "Carregar mais…", a seleção vai para a primeira conversa nova, não volta ao topo.
+        if (firstNew > 0 && items[firstNew]) qp.activeItems = [items[firstNew]];
+      } finally {
+        loading = false;
+        qp.busy = false;
+      }
+    };
+    const failed = (e: unknown) => {
+      qp.hide();
+      void vscode.window.showErrorMessage((e as Error).message);
+    };
+    qp.onDidAccept(() => {
+      const item = qp.selectedItems[0];
+      if (!item) return;
+      if (item.more) {
+        void load().catch(failed);
+        return;
+      }
+      qp.hide();
+      if (!item.thread) return;
+      // De outra pasta: os arquivos e comandos dela são de lá, então continua numa janela daquela pasta.
+      if (!samePath(item.thread.cwd, cwd, process.platform)) {
+        this.log.appendLine(`history: conversation ${item.thread.id} is from ${item.thread.cwd}`);
+        void this.openInFolder(item.thread).catch((e) => void vscode.window.showErrorMessage((e as Error).message));
+        return;
+      }
+      // A conversa que já está aberta: nada a fazer.
+      if (item.thread.id !== this.thread?.id) void this.resumeThread(item.thread).catch((e) => this.fail(e));
+    });
+    qp.onDidTriggerButton(() => {
+      allFolders = !allFolders;
+      threads.length = 0;
+      cursor = undefined;
+      scope();
+      void load().catch(failed);
+    });
+    qp.onDidHide(() => qp.dispose());
+    qp.show();
+    try {
+      await load();
+    } catch (e) {
+      failed(e);
+      return;
     }
-    return this.thread;
+    // Sem conversas nesta pasta: a caixa fica aberta, porque o botão ainda mostra as das outras pastas.
+    if (!threads.length) qp.placeholder = t("history.empty");
+  }
+
+  /** Conversa de outra pasta: abre essa pasta numa janela do VS Code, que retoma a conversa ao ativar ou receber foco. */
+  private async openInFolder(thread: Json): Promise<void> {
+    const folder = String(thread.cwd ?? "");
+    const uri = vscode.Uri.file(folder);
+    try {
+      await vscode.workspace.fs.stat(uri);
+    } catch {
+      void vscode.window.showErrorMessage(t("history.folderMissing", { folder }));
+      return;
+    }
+    const open = t("history.openFolderButton");
+    const choice = await vscode.window.showInformationMessage(t("history.openFolder", { folder }), { modal: true }, open);
+    if (choice !== open) return;
+    const pending: PendingResume = { threadId: thread.id, cwd: folder, title: threadTitle(thread), at: Date.now() };
+    await vscode.workspace.fs.createDirectory(this.context.globalStorageUri);
+    await vscode.workspace.fs.writeFile(this.pendingResumeUri(), Buffer.from(JSON.stringify(pending), "utf8"));
+    this.log.appendLine(`history: opening ${folder} to resume ${pending.threadId}`);
+    await vscode.commands.executeCommand("vscode.openFolder", uri, { forceNewWindow: true });
+  }
+
+  private pendingResumeUri(): vscode.Uri {
+    return vscode.Uri.joinPath(this.context.globalStorageUri, PENDING_RESUME_FILE);
+  }
+
+  /** Nesta janela, retoma a conversa que outra janela pediu para continuar aqui (mesma pasta, há menos de 2 min). */
+  async checkPendingResume(): Promise<void> {
+    let pending: PendingResume | undefined;
+    try {
+      pending = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(this.pendingResumeUri())).toString("utf8"));
+    } catch {
+      return; // sem recado
+    }
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const id = pendingResumeFor(pending, folder, Date.now(), process.platform);
+    if (!id || !pending) {
+      if (pending && Date.now() - pending.at > 120_000) {
+        await vscode.workspace.fs.delete(this.pendingResumeUri()).then(undefined, () => undefined); // recado vencido
+      } else {
+        this.log.appendLine(`history: pending resume for ${pending?.cwd} is not for this window (${folder ?? "no folder"})`);
+      }
+      return;
+    }
+    // Apaga antes de retomar: outra janela da mesma pasta não retoma de novo.
+    await vscode.workspace.fs.delete(this.pendingResumeUri()).then(undefined, () => undefined);
+    this.log.appendLine(`history: resuming ${id} requested by another window`);
+    if (this.thread?.id === id) return;
+    await this.resumeThread({ id, name: pending.title });
+  }
+
+  /** Retoma uma conversa anterior: como ＋ New sobre a atual, depois thread/resume e as últimas mensagens. */
+  private async resumeThread(info: Json): Promise<void> {
+    // Pelo comando, o painel pode nunca ter sido aberto: abre e espera ele ficar pronto, senão as mensagens se perdem.
+    if (!this.view) {
+      const ready = new Promise<void>((resolve) => {
+        this.readyWaiters.push(resolve);
+        setTimeout(resolve, 10_000);
+      });
+      await vscode.commands.executeCommand("smartShift.chat.focus");
+      await ready;
+    }
+    await this.ensureServer();
+    if (!this.client) return;
+    this.newThread();
+    // Uma conversa deixada com ＋ New volta a valer: os eventos dela precisam aparecer de novo.
+    this.retired.delete(info.id);
+    this.resumingId = info.id;
+    const gen = this.generation;
+    this.sending = true;
+    this.post({ type: "busy", busy: true });
+    try {
+      const { res, state, readOnly } = await this.openThread("thread/resume", { threadId: info.id, excludeTurns: true });
+      if (gen !== this.generation) {
+        // ＋ New ou outra conversa no meio: os eventos desta não podem cair na conversa atual.
+        if (this.thread?.id !== state.id && this.resumingId !== state.id) this.retired.add(state.id);
+        return;
+      }
+      // O nível volta pelo último modelo usado, para o próximo pedido aproveitar o cache.
+      const tier = tierForModel(res.model, this.routerConfig().tiers);
+      state.floor = tier ?? "simple";
+      if (tier) state.floorReasons = [t("floor.keepsCache", { tier: tierLabel(tier) })];
+      state.lastModel = res.model ?? undefined;
+      this.thread = state;
+      // Notas antes da linha "Conversa retomada": as mensagens anteriores entram logo abaixo dela.
+      if (readOnly) this.post({ type: "note", kind: "info", text: t("note.readOnly") });
+      if (!tier && res.model) this.post({ type: "note", kind: "info", text: t("note.unknownModelTier", { model: res.model }) });
+      this.post({ type: "systemMessage", text: t("sys.resumed", { title: threadTitle(info) }), marker: "resumed" });
+      this.postFloor();
+      try {
+        await this.loadHistoryPage(false);
+      } catch (e) {
+        // A conversa foi retomada: só as mensagens antigas não vieram. O próximo pedido continua nela.
+        this.log.appendLine(`history: ${(e as Error).message}`);
+        this.post({ type: "note", kind: "error", text: t("note.historyLoadFailed", { error: (e as Error).message }) });
+      }
+    } catch (e) {
+      if (gen !== this.generation) return;
+      this.thread = undefined;
+      this.postFloor();
+      this.post({ type: "note", kind: "error", text: t("note.resumeFailed", { error: (e as Error).message }) });
+    } finally {
+      if (this.resumingId === info.id && gen === this.generation) this.resumingId = undefined;
+      if (gen === this.generation) {
+        this.sending = false;
+        if (!this.turn) this.post({ type: "busy", busy: false });
+      }
+    }
+  }
+
+  /** Uma página de 20 pedidos da conversa atual: a mais recente ao retomar, as anteriores no "carregar". */
+  private async loadHistoryPage(older: boolean): Promise<void> {
+    const thread = this.thread;
+    if (!thread || !this.client) return;
+    if (older && !this.historyCursor) return;
+    const res = await this.client.request("thread/turns/list", {
+      threadId: thread.id,
+      limit: 20,
+      itemsView: "summary",
+      ...(older ? { cursor: this.historyCursor } : {}),
+    });
+    if (this.thread !== thread) return;
+    this.historyCursor = res.nextCursor ?? undefined;
+    this.post({ type: "history", items: turnsToEntries(res.data ?? []), more: !!this.historyCursor, prepend: older });
   }
 
   private async send(text: string, override: Override, forced?: TierName, useSelection = true): Promise<void> {
@@ -672,8 +936,8 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     if (this.models.length === 0) return; // ainda sem login
 
     const sel = forced || !useSelection ? undefined : this.selection();
-    await this.ensureThread();
-    if (gen !== this.generation) return; // Nova conversa ou ■ durante a preparação
+    await this.ensureThread(gen);
+    if (gen !== this.generation || !this.thread) return; // Nova conversa ou ■ durante a preparação
     const route = this.route(text, override, sel, forced);
     const input = text + (sel?.block ?? "");
 
@@ -804,6 +1068,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     this.turn = undefined;
     this.pendingPlan = undefined;
     this.lastPrompt = undefined;
+    this.historyCursor = undefined;
     this.post({ type: "reset" });
     // O pedido da conversa antiga não manda mais eventos para o painel: o indicador precisa parar aqui.
     this.post({ type: "busy", busy: false });
@@ -1122,6 +1387,7 @@ export class RouterPanel implements vscode.WebviewViewProvider {
     <span id="floor" class="floor chip"></span>
     <span class="spacer"></span>
     <span id="status-dot" class="status-dot hidden" role="status"></span>
+    <button id="history" class="chip-btn" title="${esc(t("ui.historyTitle"))}" aria-label="${esc(t("ui.history"))}"><span aria-hidden="true">🕘</span></button>
     <button id="new" class="chip-btn" title="${esc(t("ui.newTitle"))}"><span aria-hidden="true">＋</span> ${esc(t("ui.new"))}</button>
   </header>
   <div id="status" class="status"></div>

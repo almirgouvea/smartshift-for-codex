@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Conversation history: **🕘** in the panel (or **SmartShift: Conversation history**) lists this folder's conversations, including the official Codex chat's, 20 at a time with search. Picking one resumes it in Codex: the panel shows the last 20 exchanges with **Load earlier messages**, the tier comes back from the last model used, and the conversation gets SmartShift's settings (access, instructions, subagent model, waiting without tokens).
+- The history can also list all folders. A conversation from another folder opens that folder in a VS Code window and continues there.
+- Interrupted requests show "Request interrupted" in the history.
+- Messages of resumed conversations hide what SmartShift adds to a request (planning instruction, selected code, background-command results).
+
 ## 1.2.0
 
 - Waiting without spending tokens. Subagents: the main model waits at least `smartShift.subagentWaitMinutes` (default 10) instead of waking every 10 to 60 seconds; the wait ends as soon as the subagent finishes. In a measured test, the main model went from 6 calls to 3.

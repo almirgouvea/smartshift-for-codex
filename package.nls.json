@@ -2,6 +2,7 @@
   "description": "Automatically picks the Codex model and reasoning effort for each request, without spending tokens to decide. Unofficial extension, not affiliated with OpenAI.",
   "view.chat": "Chat",
   "command.newThread": "SmartShift: New conversation",
+  "command.history": "SmartShift: Conversation history",
   "command.restartServer": "SmartShift: Restart Codex",
   "command.showLog": "SmartShift: Show log",
   "cfg.language.auto": "Same as VS Code",

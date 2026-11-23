@@ -97,6 +97,7 @@
   // O mesmo botão envia e, durante um pedido, interrompe.
   sendBtn.addEventListener("click", () => (busy ? vscode.postMessage({ type: "interrupt" }) : send()));
   $("new").addEventListener("click", () => vscode.postMessage({ type: "newThread" }));
+  $("history").addEventListener("click", () => vscode.postMessage({ type: "openHistory" }));
   input.addEventListener("input", requestPreview);
   input.addEventListener("keydown", (e) => {
     // Enter envia; Shift+Enter quebra a linha; durante a composição de IME (acentos), Enter não envia.
@@ -235,7 +236,7 @@
         scroll();
         break;
       case "systemMessage":
-        log.appendChild(el("div", "msg system", m.text));
+        log.appendChild(el("div", "msg system" + (m.marker === "resumed" ? " resumed-marker" : ""), m.text));
         scroll();
         break;
       case "floor": {
@@ -321,6 +322,44 @@
         box.appendChild(b);
         log.appendChild(box);
         scroll();
+        break;
+      }
+      case "history": {
+        // Mensagens de uma conversa retomada: no fim ao retomar, no começo ao carregar as anteriores.
+        const frag = document.createDocumentFragment();
+        for (const it of m.items || []) {
+          if (it.kind === "user") {
+            const box = el("div", "msg user past");
+            box.appendChild(el("div", "text", it.text));
+            frag.appendChild(box);
+          } else {
+            frag.appendChild(el("div", it.kind === "agent" ? "msg agent" : "msg system", it.text));
+          }
+        }
+        // O botão entra ou sai antes de medir a altura, para a posição de leitura não pular.
+        const before = log.scrollHeight;
+        let more = /** @type {HTMLElement | null} */ (log.querySelector(".load-earlier"));
+        if (m.more && !more) {
+          more = el("button", "link load-earlier", t("ui.loadEarlier"));
+          const btn = more;
+          btn.addEventListener("click", () => {
+            btn.remove();
+            vscode.postMessage({ type: "historyMore" });
+          });
+          log.insertBefore(btn, log.firstChild);
+        } else if (!m.more && more) {
+          more.remove();
+        }
+        if (m.prepend) {
+          // As mensagens anteriores entram logo abaixo da linha "Conversa retomada", acima das que já estavam.
+          const marker = log.querySelector(".resumed-marker");
+          const top = log.querySelector(".load-earlier");
+          log.insertBefore(frag, marker ? marker.nextSibling : top ? top.nextSibling : log.firstChild);
+          log.scrollTop += log.scrollHeight - before;
+        } else {
+          log.appendChild(frag);
+          scroll();
+        }
         break;
       }
       case "backgroundNotifyDone":

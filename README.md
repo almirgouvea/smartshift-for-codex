@@ -81,6 +81,7 @@ In the panel:
   - **Editor:** sends the code selected in the editor along with the request. Click to turn it off.
   - **Round button:** sends. During a request, it stops the request.
 - A button retries the last request **one tier up**.
+- **🕘 History** (or **SmartShift: Conversation history**) lists this folder's conversations, from SmartShift and from the official Codex chat, in VS Code's search box: title, date and model, 20 at a time. The button at the top of the list switches to all folders, like the official Codex chat; a conversation from another folder opens that folder in a VS Code window and continues there. Pick one to continue it: the panel shows its last 20 exchanges (**Load earlier messages** for more), the tier comes back from the last model used, so the cache is kept, and the conversation gets SmartShift's settings from the next request on.
 - Commands and file changes that need approval open a dialog with **Allow / Allow for this session / Deny**.
 
 ## Default tiers
@@ -133,7 +134,7 @@ On Windows, Codex can only edit files (`workspace-write`) after the **Windows sa
 ## Limitations
 
 - The classifier uses fixed rules, not a model. Keywords are in English and Portuguese.
-- The panel history is not restored after restarting VS Code. The conversation is still available in the official Codex chat.
+- A resumed conversation shows only the messages of earlier requests, not their commands and file changes. Don't keep the same conversation open in the official Codex chat at the same time.
 - Server requests other than approving commands and file changes (questions to the user, MCP elicitation) are declined.
 - No image attachments.
 - Waits for background commands live in memory: closing VS Code loses them, and **Cancel** doesn't stop the command itself.

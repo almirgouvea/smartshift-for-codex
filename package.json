@@ -2,7 +2,7 @@
   "name": "smartshift-for-codex",
   "displayName": "SmartShift for Codex",
   "description": "%description%",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publisher": "almirgouvea",
   "license": "MIT",
   "repository": {
@@ -34,7 +34,9 @@
     "auto model"
   ],
   "main": "./out/extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -58,6 +60,10 @@
       {
         "command": "smartShift.newThread",
         "title": "%command.newThread%"
+      },
+      {
+        "command": "smartShift.history",
+        "title": "%command.history%"
       },
       {
         "command": "smartShift.restartServer",

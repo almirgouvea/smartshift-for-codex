@@ -369,6 +369,11 @@ pre {
   color: var(--vscode-charts-orange, var(--vscode-descriptionForeground));
 }
 
+.load-earlier {
+  display: block;
+  margin: 4px auto 8px;
+}
+
 .msg.system {
   font-size: 0.9em;
   color: var(--vscode-descriptionForeground);

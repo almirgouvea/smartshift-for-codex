@@ -20,7 +20,7 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 71 tests:
+`npm test` runs 80 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
@@ -174,6 +174,27 @@ Manual checklist (2026-11-22, package 1.2.0, after the fixes from the manual tes
 | 4 | `backgroundCommands: notify` | A note with **Continue**; clicking it starts the continuation | ✅ the note showed up when the command finished (2 min after it started); clicking it started the continuation, which answered "printed `ok`" in 1 call, 16.5k tokens, 99% from cache |
 | 5 | Request with a subagent ("use a subagent to run the command above") | `wait_agent` with 600000 and a single wait in the Codex log; subagents in the usage line | ✅ a single wait (`wait_agent` of 1800000: the model asked for the maximum); the subagent waited for the whole command and the main agent answered "printed `ok`" in one request |
 | 6 | Short command (`dir`) | No strip, no continuation | ✅ with `sleep(10)`: the model waited, no strip or continuation, 2 calls |
+
+### 9. Conversation history (2026-11-22, codex-cli 0.169)
+
+Throwaway script against `codex app-server`, no model calls:
+- `thread/list` with `cwd` returns that folder's conversations, newest first, with `nextCursor`. `c:\` and `C:\` both match. Each one has `updatedAt`, `model`, `reasoningEffort`, `name` (empty in ours) and `preview` (the first message). Subagents don't show up.
+- `thread/turns/list` with `itemsView: "summary"` returns each request's user message (text in `content[]`) and answers, newest first, with a cursor for older ones.
+- `thread/resume` takes `developerInstructions` and `config` like `thread/start`. Without `sandbox` the conversation came back read-only, so SmartShift always sends it.
+
+Manual checklist (2026-11-22, package 1.3.0), also checked in the SmartShift and Codex logs:
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | 🕘 | This folder's conversations with title, date and model; the open one marked "current" | ✅ `rag-exp-a`'s conversations with title, date and model; the open one marked |
+| 2 | Pick an older conversation, then ask "what did we do here?" | "Conversation resumed", its messages and the right tier; the answer uses its context | ✅ "Conversation resumed", its messages and tier; the answer used its context |
+| 3 | **Load earlier messages** in a conversation with more than 20 requests | Older messages appear above, the reading position stays | not tested: no conversation with more than 20 requests on this machine |
+| 4 | Resume the conversation just left with ＋ New | Its messages and new answers show up | ✅ |
+| 5 | Resume a conversation that had a plan | The planning instruction doesn't show in the message | ✅ |
+| 6 | "Ask for approval", ask to create a file in a resumed conversation | The file is created after approval | ✅ `ragteste.txt` created in the resumed conversation |
+| 7 | **Load more…** in a folder with more than 20 conversations | The next 20 show up in the same box | ✅ with "all folders" (23 conversations): **Load more…** shows up; `rag-exp-a` alone has 11 |
+| 8 | List button → all folders, pick a conversation from another folder | Asks to open that folder; a VS Code window opens there and resumes the conversation | ✅ from `rag-exp-a`, a `rag-exp-b` conversation: confirmation, `rag-exp-b` window opened, conversation resumed and the next request on the medium tier (`gpt-6.1-sol`, its last model). On the first try the other window didn't see the note saved in `globalState`; the note is now a file in the extension's data folder |
+| 9 | Resume a conversation with an interrupted request | "Request interrupted" in place of the missing answer | ✅ "Request interrupted" in place of the answer |
 
 ## Problems found and fixed
 
