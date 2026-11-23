@@ -182,19 +182,19 @@ Script descartável contra o `codex app-server`, sem chamadas a modelo:
 - `thread/turns/list` com `itemsView: "summary"` devolve a mensagem da pessoa (texto em `content[]`) e as respostas de cada pedido, do mais novo para o mais antigo, com cursor para os anteriores.
 - `thread/resume` aceita `developerInstructions` e `config` como o `thread/start`. Sem `sandbox`, a conversa voltou só leitura, por isso o SmartShift sempre envia.
 
-Roteiro manual (pacote 1.3.0): pendente.
+Roteiro manual (22/11/2026, pacote 1.3.0), conferido também pelos registros do SmartShift e do Codex:
 
 | # | Conferência | Esperado | Resultado |
 |---|---|---|---|
-| 1 | 🕘 | As conversas da pasta com título, data e modelo; a aberta marcada como "atual" | |
-| 2 | Escolher uma conversa antiga e perguntar "o que fizemos aqui?" | "Conversa retomada", as mensagens dela e o nível certo; a resposta usa o contexto dela | |
-| 3 | **Carregar mensagens anteriores** numa conversa com mais de 20 pedidos | As mensagens antigas aparecem acima e a posição de leitura fica | |
-| 4 | Retomar a conversa que acabou de ser deixada com ＋ New | As mensagens dela e as respostas novas aparecem | |
-| 5 | Retomar uma conversa que teve plano | A instrução de planejamento não aparece na mensagem | |
-| 6 | "Pedir aprovação", pedir para criar um arquivo na conversa retomada | O arquivo é criado depois da aprovação | |
-| 7 | **Carregar mais…** numa pasta com mais de 20 conversas | As próximas 20 aparecem na mesma caixa | |
-| 8 | Botão da lista → todas as pastas, escolher uma conversa de outra pasta | Pergunta se abre a pasta; uma janela do VS Code abre nela e retoma a conversa | |
-| 9 | Retomar uma conversa com pedido interrompido | "Pedido interrompido" no lugar da resposta que falta | |
+| 1 | 🕘 | As conversas da pasta com título, data e modelo; a aberta marcada como "atual" | ✅ conversas de `rag-exp-a` com título, data e modelo; a aberta marcada |
+| 2 | Escolher uma conversa antiga e perguntar "o que fizemos aqui?" | "Conversa retomada", as mensagens dela e o nível certo; a resposta usa o contexto dela | ✅ "Conversa retomada", as mensagens e o nível; a resposta usou o contexto |
+| 3 | **Carregar mensagens anteriores** numa conversa com mais de 20 pedidos | As mensagens antigas aparecem acima e a posição de leitura fica | não testado: nenhuma conversa com mais de 20 pedidos nesta máquina |
+| 4 | Retomar a conversa que acabou de ser deixada com ＋ New | As mensagens dela e as respostas novas aparecem | ✅ |
+| 5 | Retomar uma conversa que teve plano | A instrução de planejamento não aparece na mensagem | ✅ |
+| 6 | "Pedir aprovação", pedir para criar um arquivo na conversa retomada | O arquivo é criado depois da aprovação | ✅ `ragteste.txt` criado na conversa retomada |
+| 7 | **Carregar mais…** numa pasta com mais de 20 conversas | As próximas 20 aparecem na mesma caixa | ✅ com "todas as pastas" (23 conversas): **Carregar mais…** aparece; `rag-exp-a` sozinha tem 11 |
+| 8 | Botão da lista → todas as pastas, escolher uma conversa de outra pasta | Pergunta se abre a pasta; uma janela do VS Code abre nela e retoma a conversa | ✅ de `rag-exp-a`, uma conversa de `rag-exp-b`: confirmação, janela de `rag-exp-b` aberta, conversa retomada e o próximo pedido no nível médio (`gpt-6.1-sol`, o último modelo dela). Na primeira tentativa a outra janela não via o recado gravado no `globalState`; o recado passou a ser um arquivo na pasta de dados da extensão |
+| 9 | Retomar uma conversa com pedido interrompido | "Pedido interrompido" no lugar da resposta que falta | ✅ "Pedido interrompido" no lugar da resposta |
 
 ## Problemas encontrados e corrigidos
 

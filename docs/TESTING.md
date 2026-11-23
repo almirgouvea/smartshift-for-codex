@@ -182,19 +182,19 @@ Throwaway script against `codex app-server`, no model calls:
 - `thread/turns/list` with `itemsView: "summary"` returns each request's user message (text in `content[]`) and answers, newest first, with a cursor for older ones.
 - `thread/resume` takes `developerInstructions` and `config` like `thread/start`. Without `sandbox` the conversation came back read-only, so SmartShift always sends it.
 
-Manual checklist (package 1.3.0): pending.
+Manual checklist (2026-11-22, package 1.3.0), also checked in the SmartShift and Codex logs:
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| 1 | 🕘 | This folder's conversations with title, date and model; the open one marked "current" | |
-| 2 | Pick an older conversation, then ask "what did we do here?" | "Conversation resumed", its messages and the right tier; the answer uses its context | |
-| 3 | **Load earlier messages** in a conversation with more than 20 requests | Older messages appear above, the reading position stays | |
-| 4 | Resume the conversation just left with ＋ New | Its messages and new answers show up | |
-| 5 | Resume a conversation that had a plan | The planning instruction doesn't show in the message | |
-| 6 | "Ask for approval", ask to create a file in a resumed conversation | The file is created after approval | |
-| 7 | **Load more…** in a folder with more than 20 conversations | The next 20 show up in the same box | |
-| 8 | List button → all folders, pick a conversation from another folder | Asks to open that folder; a VS Code window opens there and resumes the conversation | |
-| 9 | Resume a conversation with an interrupted request | "Request interrupted" in place of the missing answer | |
+| 1 | 🕘 | This folder's conversations with title, date and model; the open one marked "current" | ✅ `rag-exp-a`'s conversations with title, date and model; the open one marked |
+| 2 | Pick an older conversation, then ask "what did we do here?" | "Conversation resumed", its messages and the right tier; the answer uses its context | ✅ "Conversation resumed", its messages and tier; the answer used its context |
+| 3 | **Load earlier messages** in a conversation with more than 20 requests | Older messages appear above, the reading position stays | not tested: no conversation with more than 20 requests on this machine |
+| 4 | Resume the conversation just left with ＋ New | Its messages and new answers show up | ✅ |
+| 5 | Resume a conversation that had a plan | The planning instruction doesn't show in the message | ✅ |
+| 6 | "Ask for approval", ask to create a file in a resumed conversation | The file is created after approval | ✅ `ragteste.txt` created in the resumed conversation |
+| 7 | **Load more…** in a folder with more than 20 conversations | The next 20 show up in the same box | ✅ with "all folders" (23 conversations): **Load more…** shows up; `rag-exp-a` alone has 11 |
+| 8 | List button → all folders, pick a conversation from another folder | Asks to open that folder; a VS Code window opens there and resumes the conversation | ✅ from `rag-exp-a`, a `rag-exp-b` conversation: confirmation, `rag-exp-b` window opened, conversation resumed and the next request on the medium tier (`gpt-6.1-sol`, its last model). On the first try the other window didn't see the note saved in `globalState`; the note is now a file in the extension's data folder |
+| 9 | Resume a conversation with an interrupted request | "Request interrupted" in place of the missing answer | ✅ "Request interrupted" in place of the answer |
 
 ## Problems found and fixed
 
