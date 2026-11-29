@@ -45,8 +45,18 @@ export function toBackgroundMode(value: unknown): BackgroundMode {
 export function composeInstructions(custom: string | null, platform: string, mode: BackgroundMode): string {
   const base = custom ?? (platform === "win32" ? defaultWindowsInstructions() : "");
   if (mode === "off") return base;
-  const bg = t(mode === "notify" ? "prompt.backgroundNotify" : "prompt.background");
+  const bg = backgroundInstruction(mode, platform);
   return base ? `${base}\n\n${bg}` : bg;
+}
+
+/**
+ * Regra de comandos longos em 3 passos (esperar uma vez, encerrar se ainda roda, encadear etapas dependentes).
+ * A forma de encadear vem do terminal: no Windows o Codex usa o PowerShell 5.1, onde `&&` não existe.
+ * Mostrar as duas formas fez o modelo mais fraco tentar a errada primeiro.
+ */
+export function backgroundInstruction(mode: BackgroundMode, platform: string): string {
+  const chain = t(platform === "win32" ? "prompt.chainWindows" : "prompt.chainPosix");
+  return t(mode === "notify" ? "prompt.backgroundNotify" : "prompt.background", { chain });
 }
 
 /**

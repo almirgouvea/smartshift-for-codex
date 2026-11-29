@@ -20,7 +20,7 @@ As versões 0.2.x foram versões internas, com o nome provisório "Codex Router"
 
 ## Testes automáticos
 
-`npm test` roda 96 testes:
+`npm test` roda 99 testes:
 
 - **Classificador e decisão** (`src/test/router.test.ts`): níveis simples, média e complexa; etapas, stack trace e seleção; nível da conversa que não desce; planejar → executar; sinais de subida; erros resolvidos que não contam; troca de modelo indisponível; textos em inglês e português; nomes antigos dos níveis; modelo dos subagentes, uso dos subagentes e eventos de outras conversas, e a instrução do explorador.
 - **Integração** (`src/test/appServer.test.ts`): sobe o `codex app-server` real e confere `initialize`, `account/read`, `model/list`, `thread/start`, o sandbox do Windows e o erro de método desconhecido. Só testa `turn/start` sem login, para não gastar tokens.
@@ -174,6 +174,27 @@ Roteiro manual (22/11/2026, pacote 1.2.0, depois das correções do teste manual
 | 4 | `backgroundCommands: notify` | Aviso com **Continuar**; o clique abre a continuação | ✅ o aviso apareceu quando o comando terminou (2 min depois de começar); o clique abriu a continuação, que respondeu "printed `ok`" em 1 chamada, 16,5 mil tokens, 99% do cache |
 | 5 | Pedido com subagente ("use um subagente para rodar o comando acima") | `wait_agent` com 600000 e uma espera só no log do Codex; subagentes na linha de uso | ✅ uma espera só (`wait_agent` de 1800000: o modelo pediu o máximo); o subagente esperou o comando inteiro e o principal respondeu "imprimiu `ok`" num pedido só |
 | 6 | Comando curto (`dir`) | Nenhuma faixa, nenhuma continuação | ✅ com `sleep(10)`: o modelo esperou, sem faixa nem continuação, 2 chamadas |
+
+#### Builds longos que falham cedo (29/11/2026, Codex 0.169, depois de uma pergunta de Dmitriy Solodukha no LinkedIn)
+
+Scripts descartáveis contra o `codex app-server`, simulando a continuação da extensão.
+
+| Caso (versão 1.4) | O agente viu o erro | Resposta final |
+|---|---|---|
+| Build falha e sai aos 5 s | 6,7 s | 8,5 s |
+| Erro aos 5 s, processo continua rodando ~2 min | 14,7 s (fim da primeira espera), avisou aos 16 s | 122 s, só quando o processo saiu |
+
+"Compilar e depois testar", com a compilação falhando aos 5 s e testes de 2 minutos:
+
+| Instrução | Modelo | O que fez | Resposta | Chamadas |
+|---|---|---|---|---|
+| 1.4 | `gpt-6.1-sol` | rodou os testes sobre a compilação quebrada | 128 s | 4 |
+| 1.4 | `gpt-6-luna` | parou na compilação por conta própria | 9 s | 2 |
+| 1.4.1 (em passos, forma do PowerShell) | `gpt-6.1-sol` | encadeou as etapas, parou na falha, os 2 erros | 10 s | 2 |
+| 1.4.1 | `gpt-6-luna` (2× en, 1× pt) | idem | 8–9 s | 2 |
+| Com as formas `&&` e PowerShell juntas | `gpt-6-luna` | tentou `&&` primeiro (erro de sintaxe) e corrigiu | 15 s | 3 |
+
+Com a compilação passando, os testes rodaram e a extensão acordou a conversa ("42 passed") nos dois modelos. Em 10 execuções de cada no `gpt-6-luna`, a instrução antiga e a em passos encerraram o pedido enquanto os testes rodavam (média de 3,3 e 3,1 chamadas); uma execução anterior com o texto antigo ficou consultando (9 chamadas). Esse caso é raro, e o texto novo é pelo menos tão bom, sem prova de que o elimina.
 
 ### 9. Histórico de conversas (22/11/2026, codex-cli 0.169)
 

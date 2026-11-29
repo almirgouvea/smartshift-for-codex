@@ -67,6 +67,7 @@ Toda a decisão é local: regras sobre o texto do pedido e eventos que o Codex j
    - **Subagentes:** o modelo principal espera pelo menos `smartShift.subagentWaitMinutes` (padrão 10). A espera termina assim que o subagente acaba, então ele acorda uma vez, já com o resultado.
    - **Comandos longos:** o modelo é orientado a encerrar o pedido enquanto um build ou teste ainda roda. O SmartShift acompanha o comando sem usar o modelo e, quando ele termina, abre um novo pedido na mesma conversa com o código de saída e o fim da saída, no mesmo modelo (para manter o cache). Enquanto espera, uma faixa acima da caixa de texto mostra o comando e um botão **Cancelar**. Com `smartShift.backgroundCommands: notify`, mostra o resultado com um botão **Continuar** no lugar.
    - Depois de 5 continuações automáticas seguidas sem uma mensagem sua, ou quando o comando rodou por mais de 30 minutos (um servidor deixado rodando que parou, por exemplo), a próxima espera o seu clique. **Cancelar**, **Nova conversa** e ■ param as esperas; o comando em si continua rodando. Se o VS Code fechar, a espera se perde.
+   - **Etapas dependentes:** o modelo é orientado a encadear etapas como "compilar, depois testar" para a sequência parar na primeira etapa que falhar (forma do PowerShell no Windows, `&&` no Linux e no macOS), e cada ferramenta continua mostrando todas as falhas dela. Num teste, uma compilação que falhou aos 5 s teve resposta em cerca de 10 s, em vez de 2 minutos de testes rodando sobre o código quebrado.
    - A ideia de acordar a conversa de fora do Codex vem do [Tim-1e/codex-exec-completion-wake](https://github.com/Tim-1e/codex-exec-completion-wake).
 
 No painel:
@@ -151,3 +152,8 @@ npm run package   # gera o .vsix
 ```
 
 A estrutura do projeto, como acrescentar textos e regras do classificador e os passos para lançar uma versão estão em [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md).
+
+## Agradecimentos
+
+- [Tim-1e/codex-exec-completion-wake](https://github.com/Tim-1e/codex-exec-completion-wake), pela ideia de acordar a conversa de fora do Codex quando um comando termina.
+- Dmitriy Solodukha, cuja pergunta no LinkedIn ("num build longo que falha cedo, quanto tempo o agente leva para perceber?") levou ao teste que encontrou o problema das etapas dependentes, corrigido na 1.4.1.

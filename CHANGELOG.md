@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+- Dependent steps: the model is told to chain steps such as "build, then test" so the sequence stops at the first step that fails, in the form that works in the user's terminal (PowerShell on Windows, where `&&` doesn't exist; `&&` on Linux and macOS). Each tool still reports all of its failures: no fail-fast flags. In a test, a build failing after 5 s got an answer in about 10 s instead of 2 minutes of tests on a broken build.
+- The long-command instruction is now one rule in three steps (wait once, end the turn if still running, chain dependent steps), naming the tools, instead of two rules that the lightest model sometimes followed one at a time.
+- Thanks to Dmitriy Solodukha, whose question on LinkedIn about long builds that fail early led to these tests and this fix.
+
 ## 1.4.0
 
 - Attachments: paste screenshots with **Ctrl+V**, pick images or files with **＋**, or drag files into the text box. Chips with thumbnail and **×** above the text.

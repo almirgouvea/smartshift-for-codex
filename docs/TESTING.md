@@ -20,7 +20,7 @@ Versions 0.2.x were internal builds, under the working name "Codex Router", befo
 
 ## Automated tests
 
-`npm test` runs 96 tests:
+`npm test` runs 99 tests:
 
 - **Classifier and decision** (`src/test/router.test.ts`): simple, medium and complex tiers; steps, stack traces and selections; a conversation tier that never goes down; plan → execute; escalation signals; resolved errors not counting; unavailable model fallback; English and Portuguese texts; old tier names; subagent model setup, subagent usage and events from other threads, and the explorer instruction.
 - **Integration** (`src/test/appServer.test.ts`): starts the real `codex app-server` and checks `initialize`, `account/read`, `model/list`, `thread/start`, the Windows sandbox and the unknown-method error. It only tests `turn/start` when logged out, so it never spends tokens.
@@ -174,6 +174,27 @@ Manual checklist (2026-11-22, package 1.2.0, after the fixes from the manual tes
 | 4 | `backgroundCommands: notify` | A note with **Continue**; clicking it starts the continuation | ✅ the note showed up when the command finished (2 min after it started); clicking it started the continuation, which answered "printed `ok`" in 1 call, 16.5k tokens, 99% from cache |
 | 5 | Request with a subagent ("use a subagent to run the command above") | `wait_agent` with 600000 and a single wait in the Codex log; subagents in the usage line | ✅ a single wait (`wait_agent` of 1800000: the model asked for the maximum); the subagent waited for the whole command and the main agent answered "printed `ok`" in one request |
 | 6 | Short command (`dir`) | No strip, no continuation | ✅ with `sleep(10)`: the model waited, no strip or continuation, 2 calls |
+
+#### Long builds that fail early (2026-11-29, Codex 0.169, after a question from Dmitriy Solodukha on LinkedIn)
+
+Throwaway scripts against `codex app-server`, simulating the extension's continuation.
+
+| Case (version 1.4) | Agent saw the error | Final answer |
+|---|---|---|
+| Build fails and exits after 5 s | 6.7 s | 8.5 s |
+| Error after 5 s, process keeps running ~2 min | 14.7 s (end of the first wait), told the user at 16 s | 122 s, only when the process exited |
+
+"Build, then test" with a build failing after 5 s and 2-minute tests:
+
+| Instruction | Model | What it did | Answer | Calls |
+|---|---|---|---|---|
+| 1.4 | `gpt-6.1-sol` | ran the tests on the broken build | 128 s | 4 |
+| 1.4 | `gpt-6-luna` | stopped after the build on its own | 9 s | 2 |
+| 1.4.1 (stepwise, PowerShell form) | `gpt-6.1-sol` | chained the steps, stopped at the failure, both errors | 10 s | 2 |
+| 1.4.1 | `gpt-6-luna` (2× en, 1× pt) | same | 8–9 s | 2 |
+| Both `&&` and PowerShell forms shown | `gpt-6-luna` | tried `&&` first (parse error), then fixed it | 15 s | 3 |
+
+With a passing build, the tests ran and the extension woke the conversation ("42 passed") with both models. Over 10 runs each on `gpt-6-luna`, the old and the stepwise instruction both ended the turn while the tests ran (average 3.3 vs 3.1 calls); one earlier run with the old text kept polling (9 calls), so that case is rare and the new text is at least as good, not proven to remove it.
 
 ### 9. Conversation history (2026-11-22, codex-cli 0.169)
 

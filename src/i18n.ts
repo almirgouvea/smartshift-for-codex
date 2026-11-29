@@ -73,19 +73,30 @@ const en = {
     "When running commands, use a long wait time (yield_time_ms of 15000 or more in exec_command and wait) " +
     "instead of polling the result every second; each extra poll costs a full model call.",
   "prompt.background":
-    "Background commands: for finite commands (builds, tests, scripts), wait for the first result as usual. " +
-    "If the command is still running after that and the rest of the task only depends on its result, do not poll it again: " +
-    "say that it is running and end your turn. SmartShift watches the command and starts a new turn with its exit code and output when it finishes. " +
+    "Long-running commands (builds, tests, scripts that finish on their own):\n" +
+    "1. Start the command and wait for its first result once, with yield_time_ms of 15000 or more.\n" +
+    "2. If it is still running after that first wait, do not call write_stdin or wait on it again. Tell the user it is running and end your turn. " +
+    "SmartShift watches the command and starts a new turn with its exit code and output when it finishes.\n" +
+    "3. {chain}\n" +
     "Do not do this for servers, file watchers or interactive commands. " +
     "This only applies to shell commands you started yourself, in the main agent. When you delegate to a subagent, wait for it (wait_agent) before ending your turn. " +
     "A subagent must always wait for its own commands to finish before ending its turn, because nothing wakes a subagent afterwards.",
   "prompt.backgroundNotify":
-    "Background commands: for finite commands (builds, tests, scripts), wait for the first result as usual. " +
-    "If the command is still running after that and the rest of the task only depends on its result, do not poll it again: " +
-    "say that it is running and end your turn. SmartShift watches the command and, when it finishes, shows the result to the user, who decides whether you continue. " +
+    "Long-running commands (builds, tests, scripts that finish on their own):\n" +
+    "1. Start the command and wait for its first result once, with yield_time_ms of 15000 or more.\n" +
+    "2. If it is still running after that first wait, do not call write_stdin or wait on it again. Tell the user it is running and end your turn. " +
+    "SmartShift watches the command and, when it finishes, shows the result to the user, who decides whether you continue.\n" +
+    "3. {chain}\n" +
     "Do not do this for servers, file watchers or interactive commands. " +
     "This only applies to shell commands you started yourself, in the main agent. When you delegate to a subagent, wait for it (wait_agent) before ending your turn. " +
     "A subagent must always wait for its own commands to finish before ending its turn, because nothing wakes a subagent afterwards.",
+  "prompt.chainWindows":
+    "When several steps depend on each other (for example build, then test), chain them so the sequence stops at the first step that fails. " +
+    "In this environment (Windows PowerShell), `&&` does not work: use `step1; if ($LASTEXITCODE -eq 0) { step2 }`. " +
+    "Do not add fail-fast flags (like pytest -x or --bail) to a single tool: let it report all of its failures in one run.",
+  "prompt.chainPosix":
+    "When several steps depend on each other (for example build, then test), chain them with `&&` so the sequence stops at the first step that fails. " +
+    "Do not add fail-fast flags (like pytest -x or --bail) to a single tool: let it report all of its failures in one run.",
   "prompt.continuation": "The background command(s) you started have finished. Continue the task using these results.",
   "prompt.continuationItem": "\n\n$ {command}\nExit code: {exitCode} · Duration: {duration} s\nLast output:\n```\n{output}\n```",
   "prompt.selection": "Selected code ({label}):",
@@ -329,19 +340,30 @@ const pt: Record<MessageKey, string> = {
     "Ao executar comandos, use um tempo de espera longo (yield_time_ms de 15000 ou mais em exec_command e em wait) " +
     "em vez de consultar o resultado a cada segundo; cada consulta extra custa uma chamada inteira ao modelo.",
   "prompt.background":
-    "Comandos em segundo plano: para comandos finitos (builds, testes, scripts), espere o primeiro retorno normalmente. " +
-    "Se depois disso o comando ainda estiver rodando e o resto da tarefa só depender do resultado, não consulte de novo: " +
-    "diga que ele está rodando e encerre o pedido. O SmartShift acompanha o comando e abre um novo pedido com o código de saída e a saída quando ele terminar. " +
+    "Comandos longos (builds, testes, scripts que terminam sozinhos):\n" +
+    "1. Inicie o comando e espere o primeiro retorno uma vez, com yield_time_ms de 15000 ou mais.\n" +
+    "2. Se ele ainda estiver rodando depois dessa primeira espera, não chame write_stdin nem wait nele de novo. Diga que ele está rodando e encerre o pedido. " +
+    "O SmartShift acompanha o comando e abre um novo pedido com o código de saída e a saída quando ele terminar.\n" +
+    "3. {chain}\n" +
     "Não faça isso com servidores, observadores de arquivos ou comandos interativos. " +
     "Isso vale só para comandos de terminal que você mesmo iniciou, no agente principal. Quando delegar a um subagente, espere por ele (wait_agent) antes de encerrar o pedido. " +
     "Um subagente sempre espera os seus próprios comandos terminarem antes de encerrar, porque nada acorda um subagente depois.",
   "prompt.backgroundNotify":
-    "Comandos em segundo plano: para comandos finitos (builds, testes, scripts), espere o primeiro retorno normalmente. " +
-    "Se depois disso o comando ainda estiver rodando e o resto da tarefa só depender do resultado, não consulte de novo: " +
-    "diga que ele está rodando e encerre o pedido. O SmartShift acompanha o comando e, quando ele terminar, mostra o resultado à pessoa, que decide se você continua. " +
+    "Comandos longos (builds, testes, scripts que terminam sozinhos):\n" +
+    "1. Inicie o comando e espere o primeiro retorno uma vez, com yield_time_ms de 15000 ou mais.\n" +
+    "2. Se ele ainda estiver rodando depois dessa primeira espera, não chame write_stdin nem wait nele de novo. Diga que ele está rodando e encerre o pedido. " +
+    "O SmartShift acompanha o comando e, quando ele terminar, mostra o resultado à pessoa, que decide se você continua.\n" +
+    "3. {chain}\n" +
     "Não faça isso com servidores, observadores de arquivos ou comandos interativos. " +
     "Isso vale só para comandos de terminal que você mesmo iniciou, no agente principal. Quando delegar a um subagente, espere por ele (wait_agent) antes de encerrar o pedido. " +
     "Um subagente sempre espera os seus próprios comandos terminarem antes de encerrar, porque nada acorda um subagente depois.",
+  "prompt.chainWindows":
+    "Quando várias etapas dependem umas das outras (por exemplo compilar, depois testar), encadeie-as para que a sequência pare na primeira etapa que falhar. " +
+    "Neste ambiente (PowerShell do Windows), `&&` não funciona: use `etapa1; if ($LASTEXITCODE -eq 0) { etapa2 }`. " +
+    "Não acrescente opções que param no primeiro erro (como pytest -x ou --bail) a uma ferramenta: deixe ela mostrar todas as falhas numa execução só.",
+  "prompt.chainPosix":
+    "Quando várias etapas dependem umas das outras (por exemplo compilar, depois testar), encadeie-as com `&&` para que a sequência pare na primeira etapa que falhar. " +
+    "Não acrescente opções que param no primeiro erro (como pytest -x ou --bail) a uma ferramenta: deixe ela mostrar todas as falhas numa execução só.",
   "prompt.continuation": "O(s) comando(s) em segundo plano que você iniciou terminaram. Continue a tarefa usando estes resultados.",
   "prompt.continuationItem": "\n\n$ {command}\nCódigo de saída: {exitCode} · Duração: {duration} s\nFim da saída:\n```\n{output}\n```",
   "prompt.selection": "Trecho selecionado ({label}):",
