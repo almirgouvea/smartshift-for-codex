@@ -69,6 +69,7 @@ Every decision is local: rules on the request text and on events Codex already s
    - **Subagents:** the main model waits at least `smartShift.subagentWaitMinutes` (default 10). The wait ends as soon as the subagent finishes, so it wakes up once, with the result.
    - **Long commands:** the model is told to end the request while a build or test is still running. SmartShift watches the command without using the model and, when it finishes, starts a new request in the same conversation with the exit code and the end of the output, on the same model (to keep the cache). While it waits, a strip above the text box shows the command and a **Cancel** button. With `smartShift.backgroundCommands: notify`, it shows the result with a **Continue** button instead.
    - After 5 automatic continuations in a row without a message from you, or when the command ran for more than 30 minutes (a server left running that stopped, for example), the next one waits for your click. **Cancel**, **New conversation** and ■ stop the waits; the command itself keeps running. If VS Code is closed, the wait is lost.
+   - **Dependent steps:** the model is told to chain steps like "build, then test" so the sequence stops at the first step that fails (PowerShell form on Windows, `&&` on Linux and macOS), while each tool still reports all of its failures. In a test, a build failing after 5 s got an answer in about 10 s instead of 2 minutes of tests run on a broken build.
    - The idea of waking the conversation from outside Codex comes from [Tim-1e/codex-exec-completion-wake](https://github.com/Tim-1e/codex-exec-completion-wake).
 
 In the panel:
@@ -151,6 +152,11 @@ npm run package   # builds the .vsix
 ```
 
 Project structure, how to add texts and classifier rules, and the release steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Acknowledgments
+
+- [Tim-1e/codex-exec-completion-wake](https://github.com/Tim-1e/codex-exec-completion-wake), for the idea of waking the conversation from outside Codex when a command finishes.
+- Dmitriy Solodukha, whose question on LinkedIn ("on a long build that fails early, how much later does the agent notice?") led to the test that found the dependent-steps problem fixed in 1.4.1.
 
 ## License
 

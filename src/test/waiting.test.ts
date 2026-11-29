@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { setLocale, t } from "../i18n";
 import {
   BackgroundWaits,
+  backgroundInstruction,
   composeInstructions,
   continuationPrompt,
   displayCommand,
@@ -42,18 +43,18 @@ test("modo dos comandos em segundo plano", () => {
 test("instruções: Windows automático mais comandos em segundo plano", () => {
   const s = composeInstructions(null, "win32", "continue");
   assert.ok(s.includes(t("prompt.windows")));
-  assert.ok(s.includes(t("prompt.background")));
-  assert.equal(composeInstructions(null, "linux", "continue"), t("prompt.background"));
+  assert.ok(s.includes(backgroundInstruction("continue", "win32")));
+  assert.equal(composeInstructions(null, "linux", "continue"), backgroundInstruction("continue", "linux"));
 });
 
 test("instrução personalizada vazia desliga a do Windows, mas não a de segundo plano", () => {
-  assert.equal(composeInstructions("", "win32", "continue"), t("prompt.background"));
+  assert.equal(composeInstructions("", "win32", "continue"), backgroundInstruction("continue", "win32"));
 });
 
 test("modo off não soma nada à instrução personalizada", () => {
   assert.equal(composeInstructions("minha regra", "win32", "off"), "minha regra");
   assert.equal(composeInstructions(null, "linux", "off"), "");
-  assert.equal(composeInstructions("minha regra", "linux", "continue"), "minha regra\n\n" + t("prompt.background"));
+  assert.equal(composeInstructions("minha regra", "linux", "continue"), "minha regra\n\n" + backgroundInstruction("continue", "linux"));
 });
 
 test("só comandos iniciados pelo modelo podem virar espera", () => {
@@ -146,8 +147,8 @@ test("comando exibido sem o invólucro do PowerShell ou do shell", () => {
 });
 
 test("modo notify instrui o modelo de que a pessoa decide continuar", () => {
-  assert.equal(composeInstructions(null, "linux", "notify"), t("prompt.backgroundNotify"));
-  assert.notEqual(t("prompt.backgroundNotify"), t("prompt.background"));
+  assert.equal(composeInstructions(null, "linux", "notify"), backgroundInstruction("notify", "linux"));
+  assert.notEqual(backgroundInstruction("notify", "linux"), backgroundInstruction("continue", "linux"));
 });
 
 test("espera muito longa (servidor que caiu, por exemplo) só avisa", () => {
@@ -160,4 +161,39 @@ test("fim da saída para o aviso: últimas linhas, com limite de tamanho", () =>
   assert.equal(outputTail("a\nb\nc\n", 2, 100), "b\nc");
   assert.equal(outputTail("", 5, 100), "");
   assert.equal(outputTail("x".repeat(500), 5, 100), "…" + "x".repeat(100));
+});
+
+test("etapas dependentes no Windows: forma do PowerShell, sem sugerir &&", () => {
+  setLocale("en");
+  try {
+    const s = composeInstructions(null, "win32", "continue");
+    assert.ok(s.includes("$LASTEXITCODE"));
+    assert.ok(s.includes("`&&` does not work"));
+    assert.ok(!s.includes("with `&&`"));
+    assert.ok(s.includes("write_stdin"));
+    assert.ok(s.includes("pytest -x"));
+  } finally {
+    setLocale("pt");
+  }
+});
+
+test("etapas dependentes no Linux e no macOS: &&, sem PowerShell", () => {
+  setLocale("en");
+  try {
+    const s = composeInstructions(null, "linux", "continue");
+    assert.ok(s.includes("with `&&`"));
+    assert.ok(!s.includes("LASTEXITCODE"));
+    assert.ok(composeInstructions(null, "darwin", "continue").includes("with `&&`"));
+    const notify = composeInstructions(null, "linux", "notify");
+    assert.ok(notify.includes("decides whether you continue"));
+    assert.ok(notify.includes("with `&&`"));
+  } finally {
+    setLocale("pt");
+  }
+});
+
+test("instrução em passos também em português", () => {
+  const s = composeInstructions(null, "win32", "continue");
+  assert.ok(s.includes("etapa1; if ($LASTEXITCODE -eq 0) { etapa2 }"));
+  assert.ok(s.includes("write_stdin"));
 });
